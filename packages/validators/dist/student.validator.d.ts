@@ -34,6 +34,22 @@ export declare const RegisterAuthorizedPickupSchema: z.ZodObject<{
     idProofType: "AADHAAR_LAST4" | "VOTER_ID" | "DRIVING_LICENSE" | "PASSPORT";
     idProofNumber: string;
 }>;
+export declare const RegisterEmergencyContactSchema: z.ZodObject<{
+    contactName: z.ZodString;
+    phoneNumber: z.ZodString;
+    relationshipDescription: z.ZodString;
+    priorityOrder: z.ZodDefault<z.ZodNumber>;
+}, "strip", z.ZodTypeAny, {
+    phoneNumber: string;
+    relationshipDescription: string;
+    contactName: string;
+    priorityOrder: number;
+}, {
+    phoneNumber: string;
+    relationshipDescription: string;
+    contactName: string;
+    priorityOrder?: number | undefined;
+}>;
 export declare const GenerateHandoverPinSchema: z.ZodObject<{
     authorizedDate: z.ZodString;
     recipientName: z.ZodString;

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 export declare const TelemetryPointSchema: z.ZodObject<{
     idempotencyKey: z.ZodString;
+    sequenceNumber: z.ZodOptional<z.ZodNumber>;
     latitude: z.ZodNumber;
     longitude: z.ZodNumber;
     speedKmh: z.ZodNumber;
@@ -15,6 +16,7 @@ export declare const TelemetryPointSchema: z.ZodObject<{
     heading: number;
     accuracyMeters: number;
     deviceRecordedAt: string;
+    sequenceNumber?: number | undefined;
 }, {
     latitude: number;
     longitude: number;
@@ -23,6 +25,7 @@ export declare const TelemetryPointSchema: z.ZodObject<{
     heading: number;
     accuracyMeters: number;
     deviceRecordedAt: string;
+    sequenceNumber?: number | undefined;
 }>;
 export declare const TelemetryBatchPayloadSchema: z.ZodObject<{
     tripId: z.ZodString;
@@ -32,6 +35,7 @@ export declare const TelemetryBatchPayloadSchema: z.ZodObject<{
     batteryTempC: z.ZodOptional<z.ZodNumber>;
     points: z.ZodArray<z.ZodObject<{
         idempotencyKey: z.ZodString;
+        sequenceNumber: z.ZodOptional<z.ZodNumber>;
         latitude: z.ZodNumber;
         longitude: z.ZodNumber;
         speedKmh: z.ZodNumber;
@@ -46,6 +50,7 @@ export declare const TelemetryBatchPayloadSchema: z.ZodObject<{
         heading: number;
         accuracyMeters: number;
         deviceRecordedAt: string;
+        sequenceNumber?: number | undefined;
     }, {
         latitude: number;
         longitude: number;
@@ -54,6 +59,7 @@ export declare const TelemetryBatchPayloadSchema: z.ZodObject<{
         heading: number;
         accuracyMeters: number;
         deviceRecordedAt: string;
+        sequenceNumber?: number | undefined;
     }>, "many">;
 }, "strip", z.ZodTypeAny, {
     tripId: string;
@@ -68,6 +74,7 @@ export declare const TelemetryBatchPayloadSchema: z.ZodObject<{
         heading: number;
         accuracyMeters: number;
         deviceRecordedAt: string;
+        sequenceNumber?: number | undefined;
     }[];
     batteryTempC?: number | undefined;
 }, {
@@ -83,6 +90,7 @@ export declare const TelemetryBatchPayloadSchema: z.ZodObject<{
         heading: number;
         accuracyMeters: number;
         deviceRecordedAt: string;
+        sequenceNumber?: number | undefined;
     }[];
     batteryTempC?: number | undefined;
 }>;

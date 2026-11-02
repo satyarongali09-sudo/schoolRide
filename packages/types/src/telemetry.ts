@@ -7,6 +7,7 @@ export type StalenessState = 'GREEN_LIVE' | 'AMBER_LAG' | 'GREY_STALE' | 'RED_CR
 
 export interface TelemetryPoint {
   idempotencyKey: string; // UUIDv4
+  sequenceNumber?: number; // Monotonically increasing queue counter for strict ordering
   latitude: number;
   longitude: number;
   speedKmh: number;

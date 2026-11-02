@@ -4,6 +4,7 @@ exports.TelemetryBatchPayloadSchema = exports.TelemetryPointSchema = void 0;
 const zod_1 = require("zod");
 exports.TelemetryPointSchema = zod_1.z.object({
     idempotencyKey: zod_1.z.string().uuid({ message: 'Idempotency key must be a valid UUIDv4' }),
+    sequenceNumber: zod_1.z.number().int().nonnegative().optional(),
     latitude: zod_1.z.number().min(-90).max(90),
     longitude: zod_1.z.number().min(-180).max(180),
     speedKmh: zod_1.z

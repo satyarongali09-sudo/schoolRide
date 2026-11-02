@@ -5,6 +5,7 @@ export type TelemetryMode = 'CRUISING' | 'CONGESTED' | 'STATIONARY';
 export type StalenessState = 'GREEN_LIVE' | 'AMBER_LAG' | 'GREY_STALE' | 'RED_CRITICAL';
 export interface TelemetryPoint {
     idempotencyKey: string;
+    sequenceNumber?: number;
     latitude: number;
     longitude: number;
     speedKmh: number;

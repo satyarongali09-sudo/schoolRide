@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const TelemetryPointSchema = z.object({
   idempotencyKey: z.string().uuid({ message: 'Idempotency key must be a valid UUIDv4' }),
+  sequenceNumber: z.number().int().nonnegative().optional(),
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
   speedKmh: z

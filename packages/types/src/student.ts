@@ -51,6 +51,16 @@ export interface AuthorizedPickupPerson {
   createdAt: string;
 }
 
+export interface StudentEmergencyContact {
+  id: string;
+  studentId: string;
+  contactName: string;
+  phoneNumber: string;
+  relationshipDescription: string;
+  priorityOrder: number;
+  createdAt: string;
+}
+
 export interface TemporaryHandoverRecord {
   id: string;
   studentId: string;

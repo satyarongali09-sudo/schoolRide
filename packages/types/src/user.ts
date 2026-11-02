@@ -18,6 +18,7 @@ export interface UserProfile {
   fullName: string;
   avatarUrl: string | null;
   isPhoneVerified: boolean;
+  isActive: boolean; // Enables immediate revocation of deactivated accounts
   createdAt: string; // ISO 8601 UTC
   updatedAt?: string;
 }

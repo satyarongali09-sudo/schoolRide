@@ -8,6 +8,7 @@ export interface UserProfile {
     fullName: string;
     avatarUrl: string | null;
     isPhoneVerified: boolean;
+    isActive: boolean;
     createdAt: string;
     updatedAt?: string;
 }

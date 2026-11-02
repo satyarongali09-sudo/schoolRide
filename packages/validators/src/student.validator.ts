@@ -22,6 +22,13 @@ export const RegisterAuthorizedPickupSchema = z.object({
   idProofNumber: z.string().trim().min(4).max(20),
 });
 
+export const RegisterEmergencyContactSchema = z.object({
+  contactName: z.string().trim().min(2, { message: 'Contact name is required' }),
+  phoneNumber: IndianPhoneNumberSchema,
+  relationshipDescription: z.string().trim().min(2),
+  priorityOrder: z.number().int().min(1).max(5).default(1),
+});
+
 export const GenerateHandoverPinSchema = z.object({
   authorizedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: 'Date must be YYYY-MM-DD' }),
   recipientName: z.string().trim().min(2),
