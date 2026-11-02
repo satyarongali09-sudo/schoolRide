@@ -248,4 +248,25 @@ describe('Multi-Tenant Row Level Security (RLS) Policy Suite', () => {
 
     await db.exec(`RESET ROLE;`);
   });
+
+  test('6. Fleet Isolation: School Admin A cannot view vehicle assigned to School B', async () => {
+    // Assign vehicle A to School A, vehicle B to School B
+    await db.query(`UPDATE vehicles SET school_id = '${schoolAId}' WHERE id = '${vehicleAId}';`);
+    await db.query(`UPDATE vehicles SET school_id = '${schoolBId}' WHERE id = '${vehicleBId}';`);
+
+    await db.exec(`
+      SET ROLE authenticated;
+      SET "request.jwt.claim.sub" = '${adminAProfileId}';
+    `);
+
+    const res = await db.query(`SELECT id FROM vehicles;`);
+    assert.equal(res.rows.length, 1, 'Admin A must only see vehicles assigned to School A or shared pool');
+    assert.equal(res.rows[0].id, vehicleAId);
+
+    // Attempting to update Vehicle B directly should affect 0 rows under RLS
+    const updateRes = await db.query(`UPDATE vehicles SET passenger_capacity = 50 WHERE id = '${vehicleBId}';`);
+    assert.equal(updateRes.affectedRows, 0, 'Admin A cannot mutate School B vehicle');
+
+    await db.exec(`RESET ROLE;`);
+  });
 });

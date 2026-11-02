@@ -14,7 +14,7 @@ BEGIN
   RAISE EXCEPTION 'Security Violation: audit_logs is append-only. Modifying (UPDATE) or deleting (DELETE) audit records is forbidden.';
   RETURN NULL;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 CREATE TRIGGER trg_audit_logs_no_update_delete
 BEFORE UPDATE OR DELETE ON audit_logs
@@ -38,7 +38,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 CREATE TRIGGER trg_vehicle_doc_compliance
 BEFORE INSERT OR UPDATE ON vehicle_documents

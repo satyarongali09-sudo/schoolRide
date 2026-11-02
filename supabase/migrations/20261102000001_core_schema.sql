@@ -240,6 +240,7 @@ CREATE TABLE temporary_handover_records (
 CREATE TABLE vehicles (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE RESTRICT,
+  school_id UUID REFERENCES schools(id) ON DELETE SET NULL,
   plate_number VARCHAR(30) NOT NULL UNIQUE,
   vehicle_type vehicle_type NOT NULL DEFAULT 'BUS',
   passenger_capacity INT NOT NULL,

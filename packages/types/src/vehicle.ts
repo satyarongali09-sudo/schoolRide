@@ -15,6 +15,7 @@ export type DocumentVerificationStatus = 'VERIFIED' | 'PENDING_REVIEW' | 'EXPIRE
 export interface Vehicle {
   id: string; // UUID
   organizationId: string;
+  schoolId?: string | null; // Assigned school campus
   plateNumber: string; // e.g. TS09UA1234
   vehicleType: VehicleType;
   passengerCapacity: number;

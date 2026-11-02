@@ -134,45 +134,30 @@ CREATE POLICY parent_students_read ON students
 
 CREATE POLICY driver_attendant_students_read ON students
   FOR SELECT TO authenticated
-  USING (
-    EXISTS (
-      SELECT 1 FROM trip_students ts
-      JOIN trips t ON t.id = ts.trip_id
-      WHERE ts.student_id = students.id
-        AND (auth.is_driver_of_trip(t.id) OR auth.is_attendant_of_trip(t.id))
-        AND t.status IN ('SCHEDULED'::trip_status, 'IN_PROGRESS'::trip_status)
-    )
-  );
+  USING (auth.is_crew_of_trip_student(id));
 
--- 4.2 Student Guardians Link
+-- 4.2 Guardians and Student Guardians Link
+CREATE POLICY user_manage_own_guardian ON guardians
+  FOR ALL TO authenticated
+  USING (profile_id = auth.uid())
+  WITH CHECK (profile_id = auth.uid());
+
+CREATE POLICY school_admin_guardians_read ON guardians
+  FOR SELECT TO authenticated
+  USING (auth.can_admin_guardian(id));
+
 CREATE POLICY school_admin_student_guardians_all ON student_guardians
   FOR ALL TO authenticated
-  USING (
-    EXISTS (
-      SELECT 1 FROM students s 
-      WHERE s.id = student_guardians.student_id 
-        AND auth.can_admin_school(s.school_id)
-    )
-  );
+  USING (auth.can_admin_student(student_id));
 
 CREATE POLICY parent_read_own_links ON student_guardians
   FOR SELECT TO authenticated
-  USING (
-    guardian_id IN (
-      SELECT id FROM guardians WHERE profile_id = auth.uid()
-    )
-  );
+  USING (auth.is_parent_of_student(student_id));
 
 -- 4.3 Student Emergency Contacts (Read-only for Admin, Attendants, & Linked Parents)
 CREATE POLICY school_admin_emergency_contacts ON student_emergency_contacts
   FOR ALL TO authenticated
-  USING (
-    EXISTS (
-      SELECT 1 FROM students s 
-      WHERE s.id = student_emergency_contacts.student_id 
-        AND auth.can_admin_school(s.school_id)
-    )
-  );
+  USING (auth.can_admin_student(student_id));
 
 CREATE POLICY parent_manage_emergency_contacts ON student_emergency_contacts
   FOR ALL TO authenticated
@@ -194,36 +179,12 @@ CREATE POLICY attendant_read_emergency_contacts ON student_emergency_contacts
 -- 4.4 Authorized Pickup Persons (Strict Custody Verification)
 CREATE POLICY school_admin_pickup_persons ON authorized_pickup_persons
   FOR ALL TO authenticated
-  USING (
-    EXISTS (
-      SELECT 1 FROM students s 
-      WHERE s.id = authorized_pickup_persons.student_id 
-        AND auth.can_admin_school(s.school_id)
-    )
-  );
+  USING (auth.can_admin_student(student_id));
 
 CREATE POLICY parent_manage_pickup_persons ON authorized_pickup_persons
   FOR ALL TO authenticated
-  USING (
-    auth.is_parent_of_student(student_id) AND
-    EXISTS (
-      SELECT 1 FROM student_guardians sg
-      JOIN guardians g ON g.id = sg.guardian_id
-      WHERE sg.student_id = authorized_pickup_persons.student_id
-        AND g.profile_id = auth.uid()
-        AND sg.can_authorize_pickup = TRUE
-    )
-  )
-  WITH CHECK (
-    auth.is_parent_of_student(student_id) AND
-    EXISTS (
-      SELECT 1 FROM student_guardians sg
-      JOIN guardians g ON g.id = sg.guardian_id
-      WHERE sg.student_id = authorized_pickup_persons.student_id
-        AND g.profile_id = auth.uid()
-        AND sg.can_authorize_pickup = TRUE
-    )
-  );
+  USING (auth.can_authorize_pickup_for_student(student_id))
+  WITH CHECK (auth.can_authorize_pickup_for_student(student_id));
 
 CREATE POLICY attendant_read_pickup_persons ON authorized_pickup_persons
   FOR SELECT TO authenticated
@@ -260,15 +221,19 @@ CREATE POLICY attendant_verify_handover ON temporary_handover_records
 -- 5. Fleet, Routes & Stops Policies
 -- ==============================================================================
 
--- 5.1 Vehicles
-CREATE POLICY school_admin_vehicles_all ON vehicles
+-- 5.1 Vehicles & Fleet
+CREATE POLICY admin_vehicles_all ON vehicles
   FOR ALL TO authenticated
   USING (
     organization_id IN (
       SELECT organization_id FROM user_roles 
-      WHERE profile_id = auth.uid() 
-        AND role IN ('ORG_ADMIN'::role_type, 'SCHOOL_ADMIN'::role_type, 'DISPATCHER'::role_type)
+      WHERE profile_id = auth.uid() AND role = 'ORG_ADMIN'::role_type
     )
+    OR (school_id IS NOT NULL AND auth.can_admin_school(school_id))
+    OR (school_id IS NULL AND organization_id IN (
+      SELECT organization_id FROM user_roles 
+      WHERE profile_id = auth.uid() AND role IN ('SCHOOL_ADMIN'::role_type, 'DISPATCHER'::role_type)
+    ))
   );
 
 CREATE POLICY driver_view_assigned_vehicle ON vehicles
@@ -280,6 +245,57 @@ CREATE POLICY driver_view_assigned_vehicle ON vehicles
       WHERE d.profile_id = auth.uid()
     )
   );
+
+-- Vehicle Documents Compliance
+CREATE POLICY admin_vehicle_docs_all ON vehicle_documents
+  FOR ALL TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM vehicles v 
+      WHERE v.id = vehicle_documents.vehicle_id 
+        AND (
+          v.organization_id IN (
+            SELECT organization_id FROM user_roles 
+            WHERE profile_id = auth.uid() AND role = 'ORG_ADMIN'::role_type
+          )
+          OR (v.school_id IS NOT NULL AND auth.can_admin_school(v.school_id))
+          OR (v.school_id IS NULL AND v.organization_id IN (
+            SELECT organization_id FROM user_roles 
+            WHERE profile_id = auth.uid() AND role IN ('SCHOOL_ADMIN'::role_type, 'DISPATCHER'::role_type)
+          ))
+        )
+    )
+  );
+
+-- Drivers
+CREATE POLICY admin_drivers_all ON drivers
+  FOR ALL TO authenticated
+  USING (
+    organization_id IN (
+      SELECT organization_id FROM user_roles 
+      WHERE profile_id = auth.uid() 
+        AND role IN ('ORG_ADMIN'::role_type, 'SCHOOL_ADMIN'::role_type, 'DISPATCHER'::role_type)
+    )
+  );
+
+CREATE POLICY driver_read_own_profile ON drivers
+  FOR SELECT TO authenticated
+  USING (profile_id = auth.uid());
+
+-- Attendants
+CREATE POLICY admin_attendants_all ON attendants
+  FOR ALL TO authenticated
+  USING (
+    organization_id IN (
+      SELECT organization_id FROM user_roles 
+      WHERE profile_id = auth.uid() 
+        AND role IN ('ORG_ADMIN'::role_type, 'SCHOOL_ADMIN'::role_type, 'DISPATCHER'::role_type)
+    )
+  );
+
+CREATE POLICY attendant_read_own_profile ON attendants
+  FOR SELECT TO authenticated
+  USING (profile_id = auth.uid());
 
 -- 5.2 Routes & Stops
 CREATE POLICY school_admin_routes_all ON routes
@@ -324,6 +340,15 @@ CREATE POLICY school_admin_stops_write ON route_stops
     )
   );
 
+-- Student Route Assignments
+CREATE POLICY school_admin_student_route_assignments ON student_route_assignments
+  FOR ALL TO authenticated
+  USING (auth.can_admin_student(student_id));
+
+CREATE POLICY parent_student_route_assignments ON student_route_assignments
+  FOR SELECT TO authenticated
+  USING (auth.is_parent_of_student(student_id));
+
 -- ==============================================================================
 -- 6. Trips & Telemetry Policies
 -- ==============================================================================
@@ -345,12 +370,7 @@ CREATE POLICY driver_start_end_trip ON trips
 CREATE POLICY parent_view_active_trip ON trips
   FOR SELECT TO authenticated
   USING (
-    status = 'IN_PROGRESS'::trip_status AND
-    EXISTS (
-      SELECT 1 FROM student_route_assignments sra
-      WHERE (sra.morning_route_id = trips.route_id OR sra.afternoon_route_id = trips.route_id)
-        AND auth.is_parent_of_student(sra.student_id)
-    )
+    status = 'IN_PROGRESS'::trip_status AND auth.is_parent_of_trip(id)
   );
 
 -- 6.2 Hot Cache: trip_live_location
@@ -369,10 +389,9 @@ CREATE POLICY parent_live_bus_shield ON trip_live_location
   USING (
     EXISTS (
       SELECT 1 FROM trips t
-      JOIN student_route_assignments sra ON (sra.morning_route_id = t.route_id OR sra.afternoon_route_id = t.route_id)
       WHERE t.id = trip_live_location.trip_id
         AND t.status = 'IN_PROGRESS'::trip_status
-        AND auth.is_parent_of_student(sra.student_id)
+        AND auth.is_parent_of_trip(t.id)
     )
   );
 
@@ -380,6 +399,32 @@ CREATE POLICY driver_update_live_location ON trip_live_location
   FOR ALL TO authenticated
   USING (auth.is_driver_of_trip(trip_id))
   WITH CHECK (auth.is_driver_of_trip(trip_id));
+
+-- 6.3 Telemetry Ingestion Persistence: trip_location_logs
+CREATE POLICY school_admin_trip_location_logs ON trip_location_logs
+  FOR SELECT TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM trips t 
+      WHERE t.id = trip_location_logs.trip_id 
+        AND auth.can_admin_school(t.school_id)
+    )
+  );
+
+CREATE POLICY driver_insert_trip_location_logs ON trip_location_logs
+  FOR INSERT TO authenticated
+  WITH CHECK (auth.is_driver_of_trip(trip_id));
+
+CREATE POLICY parent_read_trip_location_logs ON trip_location_logs
+  FOR SELECT TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM trips t
+      WHERE t.id = trip_location_logs.trip_id
+        AND t.status = 'IN_PROGRESS'::trip_status
+        AND auth.is_parent_of_trip(t.id)
+    )
+  );
 
 -- 6.3 Trip Students Roster
 CREATE POLICY school_admin_trip_students ON trip_students
@@ -442,7 +487,51 @@ CREATE POLICY driver_report_incident ON incidents
   FOR INSERT TO authenticated
   WITH CHECK (auth.is_driver_of_trip(trip_id));
 
--- 7.3 Audit Logs (Strictly Protected View for Administrators)
+-- 7.3 Temporary Stop Changes
+CREATE POLICY parent_manage_temporary_stop_changes ON temporary_stop_changes
+  FOR ALL TO authenticated
+  USING (auth.is_parent_of_student(student_id))
+  WITH CHECK (auth.is_parent_of_student(student_id));
+
+CREATE POLICY school_admin_temporary_stop_changes ON temporary_stop_changes
+  FOR ALL TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM students s 
+      WHERE s.id = temporary_stop_changes.student_id 
+        AND auth.can_admin_school(s.school_id)
+    )
+  );
+
+-- 7.4 Emergency Campus Closures
+CREATE POLICY school_admin_emergency_campus_closures ON emergency_campus_closures
+  FOR ALL TO authenticated
+  USING (auth.can_admin_school(school_id));
+
+CREATE POLICY school_members_read_emergency_campus_closures ON emergency_campus_closures
+  FOR SELECT TO authenticated
+  USING (
+    school_id IN (
+      SELECT ur.school_id FROM user_roles ur WHERE ur.profile_id = auth.uid()
+      UNION
+      SELECT s.school_id FROM student_guardians sg
+      JOIN guardians g ON g.id = sg.guardian_id
+      JOIN students s ON s.id = sg.student_id
+      WHERE g.profile_id = auth.uid()
+    )
+  );
+
+-- 7.5 Notifications
+CREATE POLICY user_read_own_notifications ON notifications
+  FOR SELECT TO authenticated
+  USING (recipient_profile_id = auth.uid());
+
+CREATE POLICY user_update_own_notifications ON notifications
+  FOR UPDATE TO authenticated
+  USING (recipient_profile_id = auth.uid())
+  WITH CHECK (recipient_profile_id = auth.uid());
+
+-- 7.6 Audit Logs (Strictly Protected View for Administrators)
 CREATE POLICY super_admin_audit_logs ON audit_logs
   FOR SELECT TO authenticated
   USING (auth.has_role('SUPER_ADMIN'::role_type));

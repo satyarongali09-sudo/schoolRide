@@ -21,7 +21,7 @@ BEGIN
     WHERE id = p_user_id AND is_active = TRUE
   );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER STABLE;
+$$ LANGUAGE plpgsql SECURITY DEFINER STABLE SET search_path = public, auth, pg_temp;
 
 -- Check if authenticated user holds a specific active role
 CREATE OR REPLACE FUNCTION auth.has_role(p_role public.role_type, p_user_id UUID DEFAULT auth.uid())
@@ -39,7 +39,7 @@ BEGIN
       AND o.status = 'ACTIVE'
   );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER STABLE;
+$$ LANGUAGE plpgsql SECURITY DEFINER STABLE SET search_path = public, auth, pg_temp;
 
 -- Check if authenticated user has administrative authority over a specific school
 CREATE OR REPLACE FUNCTION auth.can_admin_school(p_school_id UUID, p_user_id UUID DEFAULT auth.uid())
@@ -77,7 +77,7 @@ BEGIN
 
   RETURN FALSE;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER STABLE;
+$$ LANGUAGE plpgsql SECURITY DEFINER STABLE SET search_path = public, auth, pg_temp;
 
 -- Check if authenticated parent is linked to a specific student
 CREATE OR REPLACE FUNCTION auth.is_parent_of_student(p_student_id UUID, p_user_id UUID DEFAULT auth.uid())
@@ -94,7 +94,7 @@ BEGIN
       AND g.profile_id = p_user_id
   );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER STABLE;
+$$ LANGUAGE plpgsql SECURITY DEFINER STABLE SET search_path = public, auth, pg_temp;
 
 -- Check if authenticated driver is assigned to an active trip
 CREATE OR REPLACE FUNCTION auth.is_driver_of_trip(p_trip_id UUID, p_user_id UUID DEFAULT auth.uid())
@@ -111,7 +111,7 @@ BEGIN
       AND d.profile_id = p_user_id
   );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER STABLE;
+$$ LANGUAGE plpgsql SECURITY DEFINER STABLE SET search_path = public, auth, pg_temp;
 
 -- Check if authenticated attendant is assigned to a trip
 CREATE OR REPLACE FUNCTION auth.is_attendant_of_trip(p_trip_id UUID, p_user_id UUID DEFAULT auth.uid())
@@ -128,7 +128,93 @@ BEGIN
       AND a.profile_id = p_user_id
   );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER STABLE;
+$$ LANGUAGE plpgsql SECURITY DEFINER STABLE SET search_path = public, auth, pg_temp;
+
+-- Check if authenticated admin can manage a specific student
+CREATE OR REPLACE FUNCTION auth.can_admin_student(p_student_id UUID, p_user_id UUID DEFAULT auth.uid())
+RETURNS BOOLEAN AS $$
+BEGIN
+  IF NOT auth.is_account_active(p_user_id) THEN
+    RETURN FALSE;
+  END IF;
+
+  RETURN EXISTS (
+    SELECT 1 FROM public.students s
+    WHERE s.id = p_student_id
+      AND auth.can_admin_school(s.school_id, p_user_id)
+  );
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER STABLE SET search_path = public, auth, pg_temp;
+
+-- Check if authenticated admin can view a specific guardian
+CREATE OR REPLACE FUNCTION auth.can_admin_guardian(p_guardian_id UUID, p_user_id UUID DEFAULT auth.uid())
+RETURNS BOOLEAN AS $$
+BEGIN
+  IF NOT auth.is_account_active(p_user_id) THEN
+    RETURN FALSE;
+  END IF;
+
+  RETURN EXISTS (
+    SELECT 1 FROM public.student_guardians sg
+    JOIN public.students s ON s.id = sg.student_id
+    WHERE sg.guardian_id = p_guardian_id
+      AND auth.can_admin_school(s.school_id, p_user_id)
+  );
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER STABLE SET search_path = public, auth, pg_temp;
+
+-- Check if parent can authorize pickup for student
+CREATE OR REPLACE FUNCTION auth.can_authorize_pickup_for_student(p_student_id UUID, p_user_id UUID DEFAULT auth.uid())
+RETURNS BOOLEAN AS $$
+BEGIN
+  IF NOT auth.is_account_active(p_user_id) THEN
+    RETURN FALSE;
+  END IF;
+
+  RETURN EXISTS (
+    SELECT 1 FROM public.student_guardians sg
+    JOIN public.guardians g ON g.id = sg.guardian_id
+    WHERE sg.student_id = p_student_id
+      AND g.profile_id = p_user_id
+      AND sg.can_authorize_pickup = TRUE
+  );
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER STABLE SET search_path = public, auth, pg_temp;
+
+-- Check if authenticated parent has a child assigned to a trip
+CREATE OR REPLACE FUNCTION auth.is_parent_of_trip(p_trip_id UUID, p_user_id UUID DEFAULT auth.uid())
+RETURNS BOOLEAN AS $$
+BEGIN
+  IF NOT auth.is_account_active(p_user_id) THEN
+    RETURN FALSE;
+  END IF;
+
+  RETURN EXISTS (
+    SELECT 1 FROM public.trips t
+    JOIN public.student_route_assignments sra ON (sra.morning_route_id = t.route_id OR sra.afternoon_route_id = t.route_id)
+    WHERE t.id = p_trip_id
+      AND auth.is_parent_of_student(sra.student_id, p_user_id)
+  );
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER STABLE SET search_path = public, auth, pg_temp;
+
+-- Check if authenticated driver or attendant has a student on their current trip roster
+CREATE OR REPLACE FUNCTION auth.is_crew_of_trip_student(p_student_id UUID, p_user_id UUID DEFAULT auth.uid())
+RETURNS BOOLEAN AS $$
+BEGIN
+  IF NOT auth.is_account_active(p_user_id) THEN
+    RETURN FALSE;
+  END IF;
+
+  RETURN EXISTS (
+    SELECT 1 FROM public.trip_students ts
+    JOIN public.trips t ON t.id = ts.trip_id
+    WHERE ts.student_id = p_student_id
+      AND (auth.is_driver_of_trip(t.id, p_user_id) OR auth.is_attendant_of_trip(t.id, p_user_id))
+      AND t.status IN ('SCHEDULED'::public.trip_status, 'IN_PROGRESS'::public.trip_status)
+  );
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER STABLE SET search_path = public, auth, pg_temp;
 
 -- ==============================================================================
 -- 2. Auth User Synchronizer: Creates profiles row when auth.users is created
@@ -159,7 +245,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, auth, pg_temp;
 
 -- Trigger attached to auth.users (conditionally created if auth schema exists)
 DO $$
