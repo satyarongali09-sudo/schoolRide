@@ -1,0 +1,29 @@
+{
+  "name": "schoolride-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SchoolRide — Unified School Transportation Management & Intelligence Platform",
+  "author": "SchoolRide Engineering Team",
+  "license": "UNLICENSED",
+  "packageManager": "npm@11.12.1",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "clean": "turbo run clean"
+  },
+  "devDependencies": {
+    "turbo": "^2.3.3",
+    "typescript": "^5.7.2",
+    "prettier": "^3.4.2"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

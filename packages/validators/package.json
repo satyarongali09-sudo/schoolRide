@@ -1,0 +1,29 @@
+{
+  "name": "@schoolride/validators",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shared Zod validation schemas for SchoolRide APIs and client forms",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/**/*.test.mjs",
+    "clean": "rimraf dist"
+  },
+  "dependencies": {
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@schoolride/config": "*",
+    "@schoolride/types": "*",
+    "typescript": "^5.7.2",
+    "rimraf": "^6.0.1"
+  }
+}
