@@ -8,6 +8,7 @@ export type DocumentVerificationStatus = 'VERIFIED' | 'PENDING_REVIEW' | 'EXPIRE
 export interface Vehicle {
     id: string;
     organizationId: string;
+    schoolId?: string | null;
     plateNumber: string;
     vehicleType: VehicleType;
     passengerCapacity: number;

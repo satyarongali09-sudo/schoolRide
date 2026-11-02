@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import React from 'react';
+import './globals.css';
 
 export const metadata: Metadata = {
   title: 'SchoolRide — Transport Operations Control Centre',
@@ -13,7 +14,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body style={{ margin: 0, fontFamily: 'system-ui, -apple-system, sans-serif' }}>
+      <body className="min-h-screen bg-slate-50 font-sans antialiased text-slate-900">
         {children}
       </body>
     </html>
