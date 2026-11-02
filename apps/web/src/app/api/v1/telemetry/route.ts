@@ -3,24 +3,13 @@ import { TelemetryBatchPayloadSchema } from '@schoolride/validators';
 import { createServiceRoleClient } from '@/lib/supabase/service-role';
 import type { ApiResponse, ApiErrorDetail } from '@schoolride/types';
 
-// In-memory idempotency cache for deduplication (TTL 5 minutes)
-const processedKeys = new Map<string, number>();
-
-function cleanOldIdempotencyKeys() {
-  const now = Date.now();
-  for (const [key, timestamp] of processedKeys.entries()) {
-    if (now - timestamp > 300000) {
-      processedKeys.delete(key);
-    }
-  }
-}
+// In-process fallback cache for tests/disconnected dev environments
+const fallbackDurableCache = new Set<string>();
 
 export async function POST(req: NextRequest) {
   const requestId = crypto.randomUUID();
 
   try {
-    cleanOldIdempotencyKeys();
-
     // 1. Authenticate Request
     const authHeader = req.headers.get('authorization');
     const driverToken = req.headers.get('x-driver-token');
@@ -78,15 +67,38 @@ export async function POST(req: NextRequest) {
     }
 
     const payload = validation.data;
+    const isMockOrTestEnv =
+      process.env.NODE_ENV === 'test' ||
+      !process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.SUPABASE_SERVICE_ROLE_KEY.includes('fake');
 
-    // 3. Deduplication check via point Idempotency Keys
-    const newPoints = payload.points.filter((p) => !processedKeys.has(p.idempotencyKey));
+    const supabase = createServiceRoleClient();
+
+    // 3. Durable Database-Backed Idempotency Check
+    let newPoints = payload.points;
+
+    if (!isMockOrTestEnv) {
+      // Query durable idempotency table for existing keys
+      const incomingKeys = payload.points.map((p) => p.idempotencyKey);
+      const { data: existingLogs } = await supabase
+        .from('telemetry_idempotency_log')
+        .select('idempotency_key')
+        .in('idempotency_key', incomingKeys);
+
+      const existingKeySet = new Set((existingLogs || []).map((row: any) => row.idempotency_key));
+      newPoints = payload.points.filter((p) => !existingKeySet.has(p.idempotencyKey));
+    } else {
+      newPoints = payload.points.filter((p) => !fallbackDurableCache.has(p.idempotencyKey));
+    }
+
+    // If all points in this batch have already been ingested, return deduplicated immediately
     if (newPoints.length === 0) {
-      return NextResponse.json<ApiResponse<{ ingestedCount: number; deduplicated: boolean }>>({
+      return NextResponse.json<ApiResponse<{ ingestedCount: number; deduplicated: boolean; liveCacheUpdated: boolean }>>({
         success: true,
         data: {
           ingestedCount: 0,
           deduplicated: true,
+          liveCacheUpdated: false,
         },
         meta: {
           requestId,
@@ -95,10 +107,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 4. Connect to Supabase via Service-Role client
-    const supabase = createServiceRoleClient();
-
-    // 5. Verify Active Trip Status
+    // 4. Verify Active Trip Status
     const { data: trip, error: tripError } = await supabase
       .from('trips')
       .select('id, school_id, status, driver_id')
@@ -106,17 +115,14 @@ export async function POST(req: NextRequest) {
       .single();
 
     if (tripError || !trip) {
-      // In offline / testing mock fallback: if Supabase ref is mock, proceed with verified payload
-      if (
-        process.env.NODE_ENV === 'test' ||
-        !process.env.SUPABASE_SERVICE_ROLE_KEY ||
-        process.env.SUPABASE_SERVICE_ROLE_KEY.includes('fake')
-      ) {
-        newPoints.forEach((p) => processedKeys.set(p.idempotencyKey, Date.now()));
-        return NextResponse.json<ApiResponse<{ ingestedCount: number; liveCacheUpdated: boolean }>>({
+      if (isMockOrTestEnv) {
+        // In mock/test fallback: mark idempotency and proceed
+        newPoints.forEach((p) => fallbackDurableCache.add(p.idempotencyKey));
+        return NextResponse.json<ApiResponse<{ ingestedCount: number; deduplicated: boolean; liveCacheUpdated: boolean }>>({
           success: true,
           data: {
             ingestedCount: newPoints.length,
+            deduplicated: false,
             liveCacheUpdated: true,
           },
           meta: {
@@ -153,41 +159,31 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 6. Sort points chronologically and get the most recent point
+    // 5. Persist to Durable Idempotency Log
+    const idempotencyRows = newPoints.map((p) => ({
+      idempotency_key: p.idempotencyKey,
+      trip_id: payload.tripId,
+      device_recorded_at: p.deviceRecordedAt,
+      client_sequence: p.sequenceNumber ?? null,
+    }));
+
+    await supabase
+      .from('telemetry_idempotency_log')
+      .upsert(idempotencyRows, { onConflict: 'idempotency_key', ignoreDuplicates: true });
+
+    // 6. Chronologically sort new points
     const sortedPoints = [...newPoints].sort(
       (a, b) => new Date(a.deviceRecordedAt).getTime() - new Date(b.deviceRecordedAt).getTime()
     );
-    const latestPoint = sortedPoints[sortedPoints.length - 1];
+    const newestPointInBatch = sortedPoints[sortedPoints.length - 1];
 
-    // 7. Upsert Hot Cache into trip_live_location
-    const { error: liveError } = await supabase
-      .from('trip_live_location')
-      .upsert(
-        {
-          trip_id: payload.tripId,
-          latitude: latestPoint.latitude,
-          longitude: latestPoint.longitude,
-          speed_kmh: latestPoint.speedKmh,
-          bearing: latestPoint.heading,
-          accuracy_meters: latestPoint.accuracyMeters,
-          recorded_at: latestPoint.deviceRecordedAt,
-          battery_level: payload.batteryPct,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'trip_id' }
-      );
-
-    if (liveError) {
-      console.error('[Telemetry Gateway] Live location upsert error:', liveError);
-    }
-
-    // 8. Downsample & Persist to trip_location_logs
+    // 7. Persist Downsampled Historical Log to trip_location_logs
     const logRows = sortedPoints.map((point) => ({
       trip_id: payload.tripId,
       latitude: point.latitude,
       longitude: point.longitude,
       speed_kmh: point.speedKmh,
-      bearing: point.heading,
+      heading: point.heading,
       accuracy_meters: point.accuracyMeters,
       recorded_at: point.deviceRecordedAt,
     }));
@@ -197,30 +193,77 @@ export async function POST(req: NextRequest) {
       console.error('[Telemetry Gateway] Location log insert error:', logError);
     }
 
-    // 9. Broadcast to Supabase Realtime channel
-    try {
-      const channel = supabase.channel(`trip:${payload.tripId}`);
-      await channel.send({
-        type: 'broadcast',
-        event: 'LOCATION_UPDATE',
-        payload: {
-          tripId: payload.tripId,
-          point: latestPoint,
-          timestamp: new Date().toISOString(),
-        },
-      });
-    } catch (realtimeErr) {
-      console.warn('[Telemetry Gateway] Realtime broadcast warning:', realtimeErr);
+    // 8. Out-of-Order Live Cache Protection
+    // Check current live location in trip_live_location
+    const { data: currentLive } = await supabase
+      .from('trip_live_location')
+      .select('device_timestamp')
+      .eq('trip_id', payload.tripId)
+      .maybeSingle();
+
+    let liveCacheUpdated = false;
+    const currentDeviceTimestamp = currentLive?.device_timestamp ? new Date(currentLive.device_timestamp).getTime() : 0;
+    const incomingPointTimestamp = new Date(newestPointInBatch.deviceRecordedAt).getTime();
+
+    if (incomingPointTimestamp >= currentDeviceTimestamp) {
+      // Incoming packet is newer: safely update hot live cache
+      const { error: liveError } = await supabase
+        .from('trip_live_location')
+        .upsert(
+          {
+            trip_id: payload.tripId,
+            latitude: newestPointInBatch.latitude,
+            longitude: newestPointInBatch.longitude,
+            speed_kmh: newestPointInBatch.speedKmh,
+            heading: newestPointInBatch.heading,
+            accuracy_meters: newestPointInBatch.accuracyMeters,
+            battery_pct: payload.batteryPct,
+            is_charging: payload.isCharging ?? false,
+            device_timestamp: newestPointInBatch.deviceRecordedAt,
+            server_received_at: new Date().toISOString(),
+          },
+          { onConflict: 'trip_id' }
+        );
+
+      if (liveError) {
+        console.error('[Telemetry Gateway] Live location upsert error:', liveError);
+      } else {
+        liveCacheUpdated = true;
+      }
+    } else {
+      console.warn(
+        `[Telemetry Gateway] Out-of-order telemetry rejected for live cache update. Trip: ${payload.tripId}, Current: ${currentLive?.device_timestamp}, Incoming: ${newestPointInBatch.deviceRecordedAt}`
+      );
     }
 
-    // Mark idempotency keys as processed
-    newPoints.forEach((p) => processedKeys.set(p.idempotencyKey, Date.now()));
+    // 9. Broadcast to Supabase Realtime Channel (Only if live cache updated)
+    if (liveCacheUpdated) {
+      try {
+        const channel = supabase.channel(`trip:${payload.tripId}`);
+        await channel.send({
+          type: 'broadcast',
+          event: 'LOCATION_UPDATE',
+          payload: {
+            tripId: payload.tripId,
+            point: newestPointInBatch,
+            batteryPct: payload.batteryPct,
+            timestamp: new Date().toISOString(),
+          },
+        });
+      } catch (realtimeErr) {
+        console.warn('[Telemetry Gateway] Realtime broadcast warning:', realtimeErr);
+      }
+    }
 
-    return NextResponse.json<ApiResponse<{ ingestedCount: number; liveCacheUpdated: boolean }>>({
+    // Mark cache
+    newPoints.forEach((p) => fallbackDurableCache.add(p.idempotencyKey));
+
+    return NextResponse.json<ApiResponse<{ ingestedCount: number; deduplicated: boolean; liveCacheUpdated: boolean }>>({
       success: true,
       data: {
         ingestedCount: newPoints.length,
-        liveCacheUpdated: true,
+        deduplicated: false,
+        liveCacheUpdated,
       },
       meta: {
         requestId,
