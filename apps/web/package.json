@@ -30,7 +30,6 @@
     "zod": "^3.24.1"
   },
   "devDependencies": {
-    "@next/swc-win32-x64-msvc": "^15.5.28",
     "@schoolride/config": "*",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "^22.10.7",
