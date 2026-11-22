@@ -6,12 +6,21 @@ import type { GPSStatus, UserRole } from '../types';
 
 interface HeaderProps {
   title: string;
-  role: UserRole;
+  role?: UserRole;
+  subtitle?: string;
+  status?: string;
   onLogout?: () => void;
   onRoleSwitch?: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ title, role, onLogout, onRoleSwitch }) => {
+export const Header: React.FC<HeaderProps> = ({
+  title,
+  role = 'DRIVER',
+  subtitle,
+  status,
+  onLogout,
+  onRoleSwitch,
+}) => {
   const [gpsStatus, setGpsStatus] = useState<GPSStatus>(locationService.getStatus());
   const [pendingSync, setPendingSync] = useState(offlineQueue.getPendingCount());
 
@@ -24,14 +33,27 @@ export const Header: React.FC<HeaderProps> = ({ title, role, onLogout, onRoleSwi
     };
   }, []);
 
+  const getBadgeStyle = () => {
+    if (role === 'DRIVER') return styles.driverBadge;
+    if (role === 'ATTENDANT') return styles.attendantBadge;
+    return styles.parentBadge;
+  };
+
+  const getBadgeLabel = () => {
+    if (role === 'DRIVER') return '🚌 DRIVER CABIN';
+    if (role === 'ATTENDANT') return '📋 ATTENDANT';
+    return '👨‍👩‍👦 PARENT PORTAL';
+  };
+
   return (
     <View style={styles.container}>
       <View style={styles.topRow}>
         <View>
           <Text style={styles.title}>{title}</Text>
+          {subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
           <View style={styles.roleBadgeContainer}>
-            <View style={[styles.roleBadge, role === 'DRIVER' ? styles.driverBadge : styles.attendantBadge]}>
-              <Text style={styles.roleText}>{role === 'DRIVER' ? '🚌 DRIVER CABIN' : '📋 ATTENDANT'}</Text>
+            <View style={[styles.roleBadge, getBadgeStyle()]}>
+              <Text style={styles.roleText}>{getBadgeLabel()}</Text>
             </View>
             {onRoleSwitch && (
               <TouchableOpacity onPress={onRoleSwitch} style={styles.switchButton}>
@@ -45,7 +67,7 @@ export const Header: React.FC<HeaderProps> = ({ title, role, onLogout, onRoleSwi
           {/* Sync indicator */}
           <View style={[styles.statusPill, pendingSync > 0 ? styles.pillPending : styles.pillSynced]}>
             <Text style={styles.statusPillText}>
-              {pendingSync > 0 ? `⏳ Sync: ${pendingSync}` : '☁ Synced'}
+              {pendingSync > 0 ? `⏳ Sync: ${pendingSync}` : (status || '☁ Synced')}
             </Text>
           </View>
 
@@ -57,36 +79,40 @@ export const Header: React.FC<HeaderProps> = ({ title, role, onLogout, onRoleSwi
         </View>
       </View>
 
-      {/* GPS Telemetry Bar */}
-      <View style={styles.gpsBar}>
-        <View style={styles.gpsMetric}>
-          <Text style={styles.gpsLabel}>GPS Fix:</Text>
-          <Text style={[styles.gpsValue, gpsStatus.isTracking ? styles.gpsActive : styles.gpsInactive]}>
-            {gpsStatus.isTracking ? 'LOCKED' : 'OFFLINE'}
-          </Text>
-        </View>
+      {/* GPS Telemetry Bar (Shown for fleet roles) */}
+      {role !== 'PARENT' && (
+        <>
+          <View style={styles.gpsBar}>
+            <View style={styles.gpsMetric}>
+              <Text style={styles.gpsLabel}>GPS Fix:</Text>
+              <Text style={[styles.gpsValue, gpsStatus.isTracking ? styles.gpsActive : styles.gpsInactive]}>
+                {gpsStatus.isTracking ? 'LOCKED' : 'OFFLINE'}
+              </Text>
+            </View>
 
-        <View style={styles.gpsMetric}>
-          <Text style={styles.gpsLabel}>Speed:</Text>
-          <Text style={styles.gpsValue}>{gpsStatus.speedKmh} km/h</Text>
-        </View>
+            <View style={styles.gpsMetric}>
+              <Text style={styles.gpsLabel}>Speed:</Text>
+              <Text style={styles.gpsValue}>{gpsStatus.speedKmh} km/h</Text>
+            </View>
 
-        <View style={styles.gpsMetric}>
-          <Text style={styles.gpsLabel}>Accuracy:</Text>
-          <Text style={styles.gpsValue}>&plusmn;{gpsStatus.accuracyMeters}m</Text>
-        </View>
+            <View style={styles.gpsMetric}>
+              <Text style={styles.gpsLabel}>Accuracy:</Text>
+              <Text style={styles.gpsValue}>&plusmn;{gpsStatus.accuracyMeters}m</Text>
+            </View>
 
-        <View style={styles.gpsMetric}>
-          <Text style={styles.gpsLabel}>Battery:</Text>
-          <Text style={styles.gpsValue}>{Math.round(gpsStatus.batteryPct)}%</Text>
-        </View>
-      </View>
+            <View style={styles.gpsMetric}>
+              <Text style={styles.gpsLabel}>Battery:</Text>
+              <Text style={styles.gpsValue}>{Math.round(gpsStatus.batteryPct)}%</Text>
+            </View>
+          </View>
 
-      {/* Stale GPS Warning Banner */}
-      {gpsStatus.isStale && gpsStatus.isTracking && (
-        <View style={styles.staleBanner}>
-          <Text style={styles.staleText}>⚠️ GPS Signal Stale (&gt; 15s without satellite fix)</Text>
-        </View>
+          {/* Stale GPS Warning Banner */}
+          {gpsStatus.isStale && gpsStatus.isTracking && (
+            <View style={styles.staleBanner}>
+              <Text style={styles.staleText}>⚠️ GPS Signal Stale (&gt; 15s without satellite fix)</Text>
+            </View>
+          )}
+        </>
       )}
     </View>
   );
@@ -112,6 +138,11 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     letterSpacing: 0.5,
   },
+  subtitle: {
+    fontSize: 12,
+    color: '#94a3b8',
+    marginTop: 2,
+  },
   roleBadgeContainer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -127,7 +158,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#f59e0b',
   },
   attendantBadge: {
-    backgroundColor: '#6366f1',
+    backgroundColor: '#3b82f6',
+  },
+  parentBadge: {
+    backgroundColor: '#10b981',
   },
   roleText: {
     color: '#090d16',
@@ -169,23 +203,26 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   logoutButton: {
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
     paddingVertical: 4,
     backgroundColor: '#334155',
     borderRadius: 6,
   },
   logoutText: {
-    color: '#f87171',
-    fontWeight: '700',
+    color: '#fca5a5',
     fontSize: 12,
+    fontWeight: '700',
   },
   gpsBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: 8,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: '#1e293b',
+    backgroundColor: '#1e293b',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 6,
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: '#334155',
   },
   gpsMetric: {
     flexDirection: 'row',
@@ -193,33 +230,32 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   gpsLabel: {
-    fontSize: 11,
     color: '#64748b',
-    fontWeight: '500',
+    fontSize: 11,
+    fontWeight: '600',
   },
   gpsValue: {
+    color: '#ffffff',
     fontSize: 11,
-    color: '#e2e8f0',
     fontWeight: '700',
-    fontFamily: 'monospace',
+    fontVariant: ['tabular-nums'],
   },
   gpsActive: {
     color: '#34d399',
   },
   gpsInactive: {
-    color: '#94a3b8',
+    color: '#f87171',
   },
   staleBanner: {
     backgroundColor: '#7f1d1d',
-    paddingVertical: 4,
-    paddingHorizontal: 8,
+    padding: 6,
     borderRadius: 4,
     marginTop: 6,
+    alignItems: 'center',
   },
   staleText: {
-    color: '#fca5a5',
+    color: '#fecaca',
     fontSize: 11,
     fontWeight: '700',
-    textAlign: 'center',
   },
 });

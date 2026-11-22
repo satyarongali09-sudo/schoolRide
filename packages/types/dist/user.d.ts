@@ -1,11 +1,12 @@
 /**
  * User, Roles and Identity Types for SchoolRide
  */
-export type Role = 'SUPER_ADMIN' | 'ORG_ADMIN' | 'SCHOOL_ADMIN' | 'DISPATCHER' | 'DRIVER' | 'ATTENDANT' | 'PRIMARY_PARENT' | 'SECONDARY_GUARDIAN';
+export type Role = 'SUPER_ADMIN' | 'ORG_ADMIN' | 'SCHOOL_ADMIN' | 'COLLEGE_ADMIN' | 'TRANSPORT_MANAGER' | 'DISPATCHER' | 'DRIVER' | 'ATTENDANT' | 'PRIMARY_PARENT' | 'SECONDARY_GUARDIAN';
 export interface UserProfile {
     id: string;
     phoneNumber: string;
     fullName: string;
+    email?: string | null;
     avatarUrl: string | null;
     isPhoneVerified: boolean;
     isActive: boolean;

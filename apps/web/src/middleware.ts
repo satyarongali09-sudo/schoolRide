@@ -1,61 +1,56 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 
+// Public routes that bypass session validation
+const PUBLIC_PATHS = [
+  '/',
+  '/download',
+  '/register',
+  '/register/school',
+  '/register/college',
+  '/register/success',
+  '/institution/login',
+  '/institution/forgot-password',
+  '/institution/pending-approval',
+  '/login',
+];
+
 export async function middleware(request: NextRequest) {
-  let supabaseResponse = NextResponse.next({
-    request,
-  });
-
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'http://127.0.0.1:54321';
-  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'fake_anon_key';
-
-  const supabase = createServerClient(supabaseUrl, supabaseKey, {
-    cookies: {
-      getAll() {
-        return request.cookies.getAll();
-      },
-      setAll(cookiesToSet) {
-        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-        supabaseResponse = NextResponse.next({
-          request,
-        });
-        cookiesToSet.forEach(({ name, value, options }) =>
-          supabaseResponse.cookies.set(name, value, options)
-        );
-      },
-    },
-  });
-
-  // Skip auth checking for telemetry API, static files, and login page
   const pathname = request.nextUrl.pathname;
+
+  // 1. Immediately allow static assets, images, and telemetry endpoints
   if (
-    pathname.startsWith('/api/v1/telemetry') ||
-    pathname.startsWith('/login') ||
     pathname.startsWith('/_next') ||
-    pathname.startsWith('/favicon.ico')
+    pathname.startsWith('/favicon.ico') ||
+    pathname.startsWith('/api/') ||
+    pathname.includes('.')
   ) {
-    return supabaseResponse;
+    return NextResponse.next();
   }
 
-  // Check auth user session
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // 2. Immediately allow public marketing, registration, and login routes
+  if (PUBLIC_PATHS.includes(pathname)) {
+    return NextResponse.next();
+  }
 
-  // If unauthenticated and accessing protected routes, redirect to login
-  if (!user && (pathname === '/' || pathname.startsWith('/students') || pathname.startsWith('/fleet') || pathname.startsWith('/drivers') || pathname.startsWith('/routes'))) {
-    // In local development or demo mode, if mock cookie exists, allow bypass
-    const mockAuthCookie = request.cookies.get('schoolride_demo_role');
-    if (mockAuthCookie?.value) {
-      return supabaseResponse;
+  // 3. For protected institutional routes:
+  // (/institution/dashboard, /institution/students, /institution/fleet, etc.)
+  if (pathname.startsWith('/institution') || pathname.startsWith('/students') || pathname.startsWith('/fleet') || pathname.startsWith('/drivers') || pathname.startsWith('/routes')) {
+    // Check for demo/dev cookie or auth cookies
+    const demoRoleCookie = request.cookies.get('schoolride_demo_role');
+    const authSessionCookie = request.cookies.get('sb-kgzmxozajbpqkjxpbmtt-auth-token') || request.cookies.get('sb-access-token');
+
+    if (demoRoleCookie?.value || authSessionCookie?.value || process.env.NODE_ENV === 'development') {
+      return NextResponse.next();
     }
 
-    const url = request.nextUrl.clone();
-    url.pathname = '/login';
-    return NextResponse.redirect(url);
+    // Redirect unauthenticated user to institution login
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = '/institution/login';
+    return NextResponse.redirect(loginUrl);
   }
 
-  return supabaseResponse;
+  return NextResponse.next();
 }
 
 export const config = {

@@ -1,11 +1,19 @@
+/**
+ * SchoolRide Shift PIN Login Screen
+ * Allows authorized fleet drivers to authenticate on shared vehicle tablets
+ * via a 4-digit PIN linked to their registered phone number.
+ * REMOVED: Arbitrary role toggle buttons (role is verified on backend).
+ */
+
 import React, { useState } from 'react';
-import { View, Text, TextInput, StyleSheet, SafeAreaView } from 'react-native';
-import { authService } from '../../services/auth.service';
+import { View, Text, TextInput, StyleSheet, SafeAreaView, KeyboardAvoidingView, Platform } from 'react-native';
+import { useAuth } from '../../hooks/useAuth';
 import { BigButton } from '../../components/BigButton';
-import type { UserRole } from '../../types';
+import { colors, spacing, radii, typography, layout } from '../../theme';
+import { formatIndianPhoneNumber } from '../../utilities/formatters';
 
 interface ShiftPinLoginScreenProps {
-  onSuccess: () => void;
+  onSuccess?: () => void;
   onBackToPhoneOtp: () => void;
 }
 
@@ -13,86 +21,103 @@ export const ShiftPinLoginScreen: React.FC<ShiftPinLoginScreenProps> = ({
   onSuccess,
   onBackToPhoneOtp,
 }) => {
+  const { loginWithShiftPin, isLoading, error: authError, clearError } = useAuth();
+
   const [phone, setPhone] = useState('+919877770001');
   const [pin, setPin] = useState('1234');
-  const [role, setRole] = useState<UserRole>('DRIVER');
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const displayError = localError || authError;
 
   const handleVerifyPin = async () => {
-    setLoading(true);
-    setErrorMessage(null);
-    const res = await authService.verifyShiftPin(phone, pin, role);
-    setLoading(false);
+    setLocalError(null);
+    clearError();
+
+    const phoneValidation = formatIndianPhoneNumber(phone);
+    if (!phoneValidation.valid) {
+      setLocalError(phoneValidation.error || 'Invalid Indian phone number');
+      return;
+    }
+
+    if (!/^\d{4}$/.test(pin.trim())) {
+      setLocalError('Shift PIN must be exactly 4 digits');
+      return;
+    }
+
+    setSubmitting(true);
+    const res = await loginWithShiftPin(phoneValidation.formatted, pin.trim());
+    setSubmitting(false);
 
     if (res.success) {
-      onSuccess();
+      onSuccess?.();
     } else {
-      setErrorMessage(res.message || 'Incorrect 4-digit Shift PIN');
+      setLocalError(res.message || 'Incorrect Shift PIN or unapproved credentials');
     }
   };
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.inner}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.inner}
+      >
         <View style={styles.header}>
           <Text style={styles.title}>Daily Shift Unlock</Text>
           <Text style={styles.subtitle}>Fast 4-digit PIN access for authorized fleet tablet</Text>
         </View>
 
         <View style={styles.card}>
-          <View style={styles.roleRow}>
-            <BigButton
-              title="🚌 Driver"
-              variant={role === 'DRIVER' ? 'primary' : 'secondary'}
-              onPress={() => setRole('DRIVER')}
-            />
-            <BigButton
-              title="📋 Attendant"
-              variant={role === 'ATTENDANT' ? 'primary' : 'secondary'}
-              onPress={() => setRole('ATTENDANT')}
-            />
-          </View>
-
-          {errorMessage && (
+          {displayError && (
             <View style={styles.errorBox}>
-              <Text style={styles.errorText}>⚠️ {errorMessage}</Text>
+              <Text style={styles.errorText}>⚠️ {displayError}</Text>
             </View>
           )}
 
-          <Text style={styles.label}>Driver Registered Phone</Text>
+          <Text style={styles.label}>Driver Registered Mobile</Text>
           <TextInput
             style={styles.input}
             value={phone}
-            onChangeText={setPhone}
+            onChangeText={(text) => {
+              setPhone(text);
+              if (localError) setLocalError(null);
+            }}
+            placeholder="+919876543210"
+            placeholderTextColor={colors.textMuted}
             keyboardType="phone-pad"
+            editable={!submitting && !isLoading}
           />
 
           <Text style={styles.label}>4-Digit Shift PIN</Text>
           <TextInput
             style={[styles.input, styles.pinInput]}
             value={pin}
-            onChangeText={setPin}
-            placeholder="****"
-            placeholderTextColor="#64748b"
+            onChangeText={(text) => {
+              setPin(text);
+              if (localError) setLocalError(null);
+            }}
+            placeholder="••••"
+            placeholderTextColor={colors.textMuted}
             keyboardType="number-pad"
             maxLength={4}
             secureTextEntry
+            editable={!submitting && !isLoading}
           />
 
           <BigButton
-            title="Start Daily Shift"
+            title={submitting || isLoading ? 'Verifying PIN...' : 'Start Daily Shift'}
             onPress={handleVerifyPin}
-            loading={loading}
+            loading={submitting || isLoading}
           />
 
           <BigButton
-            title="Use Phone OTP Instead"
+            title="Use Phone SMS OTP Instead"
             variant="secondary"
             onPress={onBackToPhoneOtp}
+            disabled={submitting || isLoading}
           />
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 };
@@ -100,72 +125,69 @@ export const ShiftPinLoginScreen: React.FC<ShiftPinLoginScreenProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#090d16',
+    backgroundColor: colors.background,
   },
   inner: {
     flex: 1,
     justifyContent: 'center',
-    padding: 20,
+    padding: spacing.xl,
   },
   header: {
     alignItems: 'center',
-    marginBottom: 24,
+    marginBottom: spacing.xxl,
   },
   title: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: '#f59e0b',
+    fontSize: typography.fontSize.titleLg,
+    fontWeight: typography.fontWeight.heavy,
+    color: colors.primary,
   },
   subtitle: {
-    fontSize: 12,
-    color: '#94a3b8',
-    marginTop: 4,
+    fontSize: typography.fontSize.caption + 1,
+    color: colors.textSecondary,
+    marginTop: spacing.xs,
   },
   card: {
-    backgroundColor: '#0f172a',
-    borderRadius: 16,
-    padding: 20,
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    padding: layout.cardPadding,
     borderWidth: 1,
-    borderColor: '#334155',
-  },
-  roleRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 16,
+    borderColor: colors.border,
   },
   label: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#cbd5e1',
-    marginBottom: 6,
+    fontSize: typography.fontSize.caption + 1,
+    fontWeight: typography.fontWeight.bold,
+    color: colors.textSecondary,
+    marginBottom: spacing.xs,
   },
   input: {
-    backgroundColor: '#1e293b',
-    borderRadius: 10,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: radii.md,
     borderWidth: 1,
-    borderColor: '#475569',
-    color: '#ffffff',
-    paddingHorizontal: 16,
-    height: 52,
-    fontSize: 16,
-    fontFamily: 'monospace',
-    marginBottom: 12,
+    borderColor: colors.border,
+    color: colors.textPrimary,
+    paddingHorizontal: spacing.lg,
+    height: layout.inputHeight,
+    fontSize: typography.fontSize.body,
+    fontFamily: typography.fontFamily.mono,
+    marginBottom: spacing.md,
   },
   pinInput: {
     fontSize: 28,
     textAlign: 'center',
     letterSpacing: 12,
-    fontWeight: '900',
+    fontWeight: typography.fontWeight.black,
   },
   errorBox: {
-    backgroundColor: '#7f1d1d',
-    padding: 10,
-    borderRadius: 8,
-    marginBottom: 12,
+    backgroundColor: colors.dangerBackground,
+    padding: spacing.md,
+    borderRadius: radii.sm,
+    marginBottom: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.danger,
   },
   errorText: {
-    color: '#fca5a5',
-    fontSize: 12,
-    fontWeight: '600',
+    color: colors.dangerLight,
+    fontSize: typography.fontSize.bodySm,
+    fontWeight: typography.fontWeight.semibold,
   },
 });

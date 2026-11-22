@@ -44,7 +44,7 @@ export const DrivingLockoutOverlay: React.FC<DrivingLockoutOverlayProps> = ({
 
 const styles = StyleSheet.create({
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(15, 23, 42, 0.94)',
     justifyContent: 'center',
     alignItems: 'center',

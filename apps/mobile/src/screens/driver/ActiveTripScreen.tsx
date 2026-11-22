@@ -11,7 +11,7 @@ import type { GPSStatus } from '../../types';
 interface ActiveTripScreenProps {
   onCompleteTrip: () => void;
   onLogout: () => void;
-  onRoleSwitch: () => void;
+  onRoleSwitch?: () => void;
 }
 
 const STOPS = [

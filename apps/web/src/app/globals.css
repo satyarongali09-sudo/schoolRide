@@ -1,11 +1,151 @@
 @import "tailwindcss";
 
 :root {
-  --foreground-rgb: 15, 23, 42;
-  --background-rgb: 248, 250, 252;
+  --foreground-rgb: 248, 250, 252;
+  --bg-twilight-start: #08233C;
+  --bg-twilight-mid: #051A2E;
+  --bg-twilight-end: #030F1C;
+  --accent-cyan: #38BDF8;
+  --accent-blue: #0284C7;
+  --accent-emerald: #10B981;
 }
 
 body {
   color: rgb(var(--foreground-rgb));
-  background-color: rgb(var(--background-rgb));
+  background-color: var(--bg-twilight-end);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+/* Navix Oceanic Twilight Sky Gradient */
+.bg-navix-twilight {
+  background: radial-gradient(circle at 50% -10%, #15456E 0%, #0B2C49 32%, #061E34 65%, #030F1C 100%);
+}
+
+.bg-navix-deep {
+  background: linear-gradient(180deg, #030F1C 0%, #041424 50%, #020B14 100%);
+}
+
+/* Subtle Angled Ray Lines in Twilight Sky */
+.bg-ray-pattern {
+  background-image: 
+    linear-gradient(125deg, rgba(56, 189, 248, 0.04) 0%, transparent 40%),
+    linear-gradient(235deg, rgba(14, 165, 233, 0.04) 0%, transparent 40%);
+}
+
+/* Navix Frosted Glass Panels */
+.glass-navix {
+  background: rgba(255, 255, 255, 0.07);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 20px 50px -10px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+
+.glass-navix-elevated {
+  background: rgba(255, 255, 255, 0.09);
+  backdrop-filter: blur(32px);
+  -webkit-backdrop-filter: blur(32px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 25px 60px -12px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.glass-navix-pill {
+  background: rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4);
+}
+
+/* Navix Pill Button with Arrow Icon */
+.btn-navix-primary {
+  background: #FFFFFF;
+  color: #031220;
+  font-weight: 600;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 4px 20px -2px rgba(255, 255, 255, 0.25);
+}
+
+.btn-navix-primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 25px 0 rgba(255, 255, 255, 0.35);
+  background: #F8FAFC;
+}
+
+.btn-navix-primary:active {
+  transform: scale(0.98);
+}
+
+.btn-navix-glass {
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #FFFFFF;
+  font-weight: 500;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.btn-navix-glass:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+.btn-navix-glass:active {
+  transform: scale(0.98);
+}
+
+/* Micro-animations */
+@keyframes floatGentle {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.animate-float-gentle {
+  animation: floatGentle 5s ease-in-out infinite;
+}
+
+@keyframes floatGentleDelayed {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(6px);
+  }
+}
+
+.animate-float-delayed {
+  animation: floatGentleDelayed 6s ease-in-out infinite;
+}
+
+/* Highway Dash */
+@keyframes dashMove {
+  from {
+    stroke-dashoffset: 40;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-dash-move {
+  stroke-dasharray: 10 14;
+  animation: dashMove 0.75s linear infinite;
+}
+
+/* Tabular numbers for live telemetry tickers & metrics */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }

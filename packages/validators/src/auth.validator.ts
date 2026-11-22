@@ -32,6 +32,63 @@ export const DriverShiftLoginSchema = z.object({
   deviceFingerprint: z.string().min(8),
 });
 
+export const IndianPinCodeSchema = z
+  .string()
+  .trim()
+  .regex(/^[1-9][0-9]{5}$/, { message: 'PIN Code must be a valid 6-digit Indian postal code' });
+
+export const InstitutionRegistrationSchema = z.object({
+  institutionType: z.enum(['SCHOOL', 'COLLEGE'], {
+    errorMap: () => ({ message: 'Institution type must be either SCHOOL or COLLEGE' }),
+  }),
+  institutionName: z
+    .string()
+    .trim()
+    .min(3, { message: 'Institution name must be at least 3 characters' })
+    .max(255, { message: 'Institution name must not exceed 255 characters' }),
+  officialEmail: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email({ message: 'Must be a valid official institution email address' }),
+  contactPhone: IndianPhoneNumberSchema,
+  adminName: z
+    .string()
+    .trim()
+    .min(2, { message: 'Administrator/Principal name is required' })
+    .max(150),
+  adminDesignation: z.string().trim().max(100).optional(),
+  address: z
+    .string()
+    .trim()
+    .min(5, { message: 'Campus street address is required' }),
+  city: z
+    .string()
+    .trim()
+    .min(2, { message: 'City is required' }),
+  state: z
+    .string()
+    .trim()
+    .min(2, { message: 'State is required' }),
+  pincode: IndianPinCodeSchema,
+  approxStudents: z
+    .coerce
+    .number()
+    .int()
+    .positive({ message: 'Approximate student count must be greater than 0' }),
+  approxVehicles: z
+    .coerce
+    .number()
+    .int()
+    .positive({ message: 'Approximate vehicle count must be greater than 0' }),
+  password: z
+    .string()
+    .min(8, { message: 'Password must be at least 8 characters long' })
+    .regex(/[A-Z]/, { message: 'Password must contain at least one uppercase letter' })
+    .regex(/[0-9]/, { message: 'Password must contain at least one number' }),
+});
+
 export type RequestOtpInput = z.infer<typeof RequestOtpSchema>;
 export type VerifyOtpInput = z.infer<typeof VerifyOtpSchema>;
 export type DriverShiftLoginInput = z.infer<typeof DriverShiftLoginSchema>;
+export type InstitutionRegistrationInput = z.infer<typeof InstitutionRegistrationSchema>;

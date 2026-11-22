@@ -10,7 +10,7 @@ import type { StudentManifestItem, BoardingStatus } from '../../types';
 interface StopRosterScreenProps {
   onBackToHome: () => void;
   onLogout: () => void;
-  onRoleSwitch: () => void;
+  onRoleSwitch?: () => void;
 }
 
 export const StopRosterScreen: React.FC<StopRosterScreenProps> = ({

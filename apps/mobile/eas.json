@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json.schemastore.org/eas-json-build",
+  "cli": {
+    "version": ">= 15.0.0"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://kgzmxozajbpqkjxpbmtt.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imtnem14b3phamJwcWtqeHBibXR0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM2MjMyNzksImV4cCI6MjEwOTE5OTI3OX0.ObMgHp6SCh98XRtyEJzQUy9A_cMH3gp03lPr7b-kYhw",
+        "EXPO_PUBLIC_API_URL": "http://localhost:3000/api/v1",
+        "EXPO_PUBLIC_PROJECT_ID": "schoolride-mobile"
+      }
+    },
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://kgzmxozajbpqkjxpbmtt.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imtnem14b3phamJwcWtqeHBibXR0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM2MjMyNzksImV4cCI6MjEwOTE5OTI3OX0.ObMgHp6SCh98XRtyEJzQUy9A_cMH3gp03lPr7b-kYhw",
+        "EXPO_PUBLIC_API_URL": "http://localhost:3000/api/v1",
+        "EXPO_PUBLIC_PROJECT_ID": "schoolride-mobile"
+      }
+    },
+    "production": {
+      "autoIncrement": true
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}

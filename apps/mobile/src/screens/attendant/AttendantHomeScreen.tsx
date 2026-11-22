@@ -9,7 +9,7 @@ import type { StudentManifestItem } from '../../types';
 interface AttendantHomeScreenProps {
   onOpenRoster: () => void;
   onLogout: () => void;
-  onRoleSwitch: () => void;
+  onRoleSwitch?: () => void;
 }
 
 export const AttendantHomeScreen: React.FC<AttendantHomeScreenProps> = ({

@@ -11,7 +11,7 @@ interface DriverHomeScreenProps {
   onStartPreTrip: () => void;
   onBeginTrip: () => void;
   onLogout: () => void;
-  onRoleSwitch: () => void;
+  onRoleSwitch?: () => void;
 }
 
 export const DriverHomeScreen: React.FC<DriverHomeScreenProps> = ({
@@ -20,7 +20,7 @@ export const DriverHomeScreen: React.FC<DriverHomeScreenProps> = ({
   onLogout,
   onRoleSwitch,
 }) => {
-  const session = authService.getSession();
+  const session = authService.getMobileSession();
   const [tripStatus, setTripStatus] = useState<TripStatus>('SCHEDULED');
   const isPreTripCertified = safetyIncidentService.isChecklistComplete();
   const manifest = studentBoardingService.getManifest();

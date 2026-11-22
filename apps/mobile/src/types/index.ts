@@ -3,18 +3,65 @@ import type {
   BoardingStatus, 
   TripSessionType, 
   IncidentSeverity,
-  IncidentCategory 
+  IncidentCategory,
+  Role as CoreRole,
 } from '@schoolride/types';
 
-export type { BoardingStatus };
+export type { BoardingStatus, TripStatus, TripSessionType, IncidentSeverity, IncidentCategory };
 
-export type UserRole = 'DRIVER' | 'ATTENDANT';
+/** Supported role experiences in the Android client */
+export type MobileRole = 'DRIVER' | 'ATTENDANT' | 'PARENT';
+
+/** Backwards-compatible alias */
+export type UserRole = MobileRole;
+
+export type MembershipStatus = 
+  | 'IDLE' 
+  | 'LOADING' 
+  | 'APPROVED' 
+  | 'PENDING' 
+  | 'DENIED' 
+  | 'UNLINKED';
+
+export interface AuthoritativeDriverInfo {
+  id: string;
+  licenseNumber: string;
+  verificationStatus: 'PENDING' | 'APPROVED' | 'SUSPENDED';
+  isLocked: boolean;
+}
+
+export interface AuthoritativeAttendantInfo {
+  id: string;
+  employeeId?: string | null;
+  verificationStatus: 'PENDING' | 'APPROVED' | 'SUSPENDED';
+}
+
+export interface AuthoritativeGuardianInfo {
+  id: string;
+  linkedStudentsCount: number;
+}
+
+export interface AuthoritativeMembership {
+  profileId: string;
+  fullName: string;
+  phoneNumber: string;
+  approvedRoles: MobileRole[];
+  activeRole: MobileRole | null;
+  membershipStatus: MembershipStatus;
+  organizationId: string | null;
+  organizationName: string | null;
+  schoolId: string | null;
+  schoolName: string | null;
+  driver?: AuthoritativeDriverInfo | null;
+  attendant?: AuthoritativeAttendantInfo | null;
+  guardian?: AuthoritativeGuardianInfo | null;
+}
 
 export interface MobileSession {
   driverId: string;
   name: string;
   phone: string;
-  role: UserRole;
+  role: MobileRole;
   isVerified: boolean;
   assignedVehicleId: string;
   assignedVehicleNumber: string;
@@ -88,10 +135,12 @@ export type ActiveScreen =
   | 'PHONE_OTP'
   | 'SHIFT_PIN'
   | 'ROLE_SELECT'
+  | 'PENDING_APPROVAL'
   | 'DRIVER_HOME'
   | 'PRE_TRIP_CHECKLIST'
   | 'DRIVER_ACTIVE_TRIP'
   | 'DRIVER_TRIP_SUMMARY'
   | 'ATTENDANT_HOME'
   | 'ATTENDANT_STOP_ROSTER'
-  | 'ATTENDANT_INCIDENT';
+  | 'ATTENDANT_INCIDENT'
+  | 'PARENT_HOME';

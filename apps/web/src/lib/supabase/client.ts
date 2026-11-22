@@ -1,7 +1,7 @@
 import { createBrowserClient } from '@supabase/ssr';
+import { getAppEnv } from '../env';
 
 export function createClient() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'http://127.0.0.1:54321';
-  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'fake_anon_key';
-  return createBrowserClient(supabaseUrl, supabaseKey);
+  const env = getAppEnv();
+  return createBrowserClient(env.supabaseUrl, env.supabaseAnonKey);
 }

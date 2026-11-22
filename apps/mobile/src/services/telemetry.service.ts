@@ -1,5 +1,6 @@
 import { TelemetryBatchPayloadSchema } from '@schoolride/validators';
 import { offlineQueue } from './offline-queue.service';
+import { authService } from './auth.service';
 import type { GPSStatus } from '../types';
 
 class TelemetryService {
@@ -64,11 +65,14 @@ class TelemetryService {
     }
 
     try {
+      const activeSession = authService.getMobileSession();
+      const bearerToken = activeSession?.token || 'mock-driver-token';
+
       const response = await fetch(this.backendUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': 'Bearer mock-driver-token',
+          'Authorization': `Bearer ${bearerToken}`,
         },
         body: JSON.stringify(validation.data),
       });
