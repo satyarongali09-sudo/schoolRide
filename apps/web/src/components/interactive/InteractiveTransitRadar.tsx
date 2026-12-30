@@ -41,12 +41,12 @@ export function InteractiveTransitRadar() {
   const [recentToast, setRecentToast] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(true);
 
-  // Waypoints for Route
+  // Waypoints for Vizag Coastal Corridor Route
   const stops: StopInfo[] = [
-    { id: 0, name: 'Palm Meadows Junction', time: '07:15 AM', students: 6, status: 'passed', lat: 12.9612, lng: 77.5841, x: 14, y: 72 },
-    { id: 1, name: 'Greenwood Residences', time: '07:28 AM', students: 8, status: 'passed', lat: 12.9698, lng: 77.5912, x: 38, y: 54 },
-    { id: 2, name: 'Silver Oaks Sector 4', time: '07:42 AM', students: 10, status: 'current', lat: 12.9784, lng: 77.6085, x: 64, y: 38 },
-    { id: 3, name: 'Oakridge Campus Gate 2', time: '08:00 AM', students: 0, status: 'upcoming', lat: 12.9892, lng: 77.6254, x: 86, y: 18 },
+    { id: 0, name: 'RK Beach Junction', time: '07:15 AM', students: 6, status: 'passed', lat: 17.7143, lng: 83.3236, x: 14, y: 72 },
+    { id: 1, name: 'Siripuram Circle', time: '07:28 AM', students: 8, status: 'passed', lat: 17.7219, lng: 83.3145, x: 38, y: 54 },
+    { id: 2, name: 'MVP Colony Sector 4', time: '07:42 AM', students: 10, status: 'current', lat: 17.7418, lng: 83.3372, x: 64, y: 38 },
+    { id: 3, name: 'Rushikonda Campus Gate', time: '08:00 AM', students: 0, status: 'upcoming', lat: 17.7824, lng: 83.3852, x: 86, y: 18 },
   ];
 
   // Bus smooth movement tick
@@ -316,7 +316,7 @@ export function InteractiveTransitRadar() {
                 Live Vehicle Telematics
               </span>
               <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
-                KA 01 MJ 4920
+                AP 31 TZ 4920
               </span>
             </div>
 
@@ -370,7 +370,7 @@ export function InteractiveTransitRadar() {
                   <span className="text-xs font-semibold text-slate-500">mins</span>
                 </div>
                 <div className="mt-1 text-[10px] font-medium text-slate-500">
-                  850m to Silver Oaks
+                  850m to MVP Colony
                 </div>
               </div>
 

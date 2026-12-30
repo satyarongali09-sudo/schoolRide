@@ -235,7 +235,7 @@ export function InteractiveJourneyStoryboard() {
                     <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-center justify-between">
                       <div>
                         <div className="font-bold">Ananya Sharma (Grade 4)</div>
-                        <div className="text-[10px] text-emerald-700">Stop 2: Silver Oaks • 07:38 AM</div>
+                        <div className="text-[10px] text-emerald-700">Stop 2: MVP Colony • 07:38 AM</div>
                       </div>
                       <span className="px-2 py-0.5 rounded-md bg-emerald-600 text-white font-bold text-[10px]">
                         Boarded
@@ -244,7 +244,7 @@ export function InteractiveJourneyStoryboard() {
                     <div className="p-2.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between">
                       <div>
                         <div className="font-bold text-slate-800">Rohan Iyer (Grade 7)</div>
-                        <div className="text-[10px] text-slate-500">Stop 3: Palm Grove • Next</div>
+                        <div className="text-[10px] text-slate-500">Stop 3: Siripuram Circle • Next</div>
                       </div>
                       <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-bold text-[10px]">
                         Pending
