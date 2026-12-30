@@ -1,0 +1,23 @@
+{
+  "name": "SchoolRide Control Centre",
+  "short_name": "SchoolRide",
+  "description": "Unified School Transportation Management, Live GPS Telematics & Child Safety Control Centre.",
+  "start_url": "/institution/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FAF7F2",
+  "theme_color": "#F6BD41",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/brand/schoolride-icon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/brand/schoolride-icon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

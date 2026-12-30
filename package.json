@@ -17,7 +17,7 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test && npm run test:db && npm run test:suites",
     "test:db": "node --test tests/database/**/*.test.mjs",
-    "test:suites": "node --test tests/admin/**/*.test.mjs tests/telemetry/**/*.test.mjs tests/mobile/**/*.test.mjs",
+    "test:suites": "node --test tests/admin/**/*.test.mjs tests/telemetry/**/*.test.mjs tests/mobile/**/*.test.mjs tests/web/**/*.test.mjs",
     "clean": "turbo run clean"
   },
   "devDependencies": {
@@ -34,9 +34,9 @@
   },
   "dependencies": {
     "buffer": "^6.0.3",
-    "expo": "~58.0.26",
-    "expo-dev-client": "~58.0.21",
-    "react": "19.3.0",
-    "react-native": "0.88.1"
+    "expo": "~58.1.5",
+    "expo-dev-client": "~58.0.23",
+    "react": "19.3.1",
+    "react-native": "0.88.2"
   }
 }

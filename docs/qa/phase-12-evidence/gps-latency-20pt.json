@@ -1,0 +1,327 @@
+{
+  "measuredAt": "2026-12-25T18:51:27.355Z",
+  "tripId": "40000000-0000-4000-8000-000000000001",
+  "anonRowsRead": 0,
+  "pgChannelSubscribed": true,
+  "bcChannelSubscribed": true,
+  "generatedCount": 20,
+  "realtimePgEventsReceived": 21,
+  "realtimeBcEventsReceived": 20,
+  "pgLatency": {
+    "matchedCount": 21,
+    "medianMs": 2486,
+    "p95Ms": 3748,
+    "maxMs": 16465,
+    "minMs": 1015,
+    "samples": [
+      {
+        "idx": 1,
+        "genMs": 1798224582660,
+        "recvMs": 1798224586408,
+        "latencyMs": 3748,
+        "coordErrorDeg": 0.000146
+      },
+      {
+        "idx": 2,
+        "genMs": 1798224587258,
+        "recvMs": 1798224589351,
+        "latencyMs": 2093,
+        "coordErrorDeg": 0.000012
+      },
+      {
+        "idx": 3,
+        "genMs": 1798224591831,
+        "recvMs": 1798224595464,
+        "latencyMs": 3633,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 4,
+        "genMs": 1798224596414,
+        "recvMs": 1798224598028,
+        "latencyMs": 1614,
+        "coordErrorDeg": 0.000023
+      },
+      {
+        "idx": 5,
+        "genMs": 1798224600996,
+        "recvMs": 1798224604147,
+        "latencyMs": 3151,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 6,
+        "genMs": 1798224605576,
+        "recvMs": 1798224607217,
+        "latencyMs": 1641,
+        "coordErrorDeg": 0.000023
+      },
+      {
+        "idx": 7,
+        "genMs": 1798224610159,
+        "recvMs": 1798224613325,
+        "latencyMs": 3166,
+        "coordErrorDeg": 0.000022
+      },
+      {
+        "idx": 8,
+        "genMs": 1798224614778,
+        "recvMs": 1798224616419,
+        "latencyMs": 1641,
+        "coordErrorDeg": 0.000022
+      },
+      {
+        "idx": 9,
+        "genMs": 1798224619467,
+        "recvMs": 1798224622553,
+        "latencyMs": 3086,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 10,
+        "genMs": 1798224624027,
+        "recvMs": 1798224625558,
+        "latencyMs": 1531,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 11,
+        "genMs": 1798224628607,
+        "recvMs": 1798224631660,
+        "latencyMs": 3053,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 12,
+        "genMs": 1798224633218,
+        "recvMs": 1798224634724,
+        "latencyMs": 1506,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 13,
+        "genMs": 1798224637794,
+        "recvMs": 1798224640850,
+        "latencyMs": 3056,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 14,
+        "genMs": 1798224642420,
+        "recvMs": 1798224643953,
+        "latencyMs": 1533,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 15,
+        "genMs": 1798224647023,
+        "recvMs": 1798224649509,
+        "latencyMs": 2486,
+        "coordErrorDeg": 0.000022
+      },
+      {
+        "idx": 16,
+        "genMs": 1798224651588,
+        "recvMs": 1798224653169,
+        "latencyMs": 1581,
+        "coordErrorDeg": 0.000023
+      },
+      {
+        "idx": 17,
+        "genMs": 1798224656161,
+        "recvMs": 1798224658667,
+        "latencyMs": 2506,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 18,
+        "genMs": 1798224660725,
+        "recvMs": 1798224661740,
+        "latencyMs": 1015,
+        "coordErrorDeg": 0.000023
+      },
+      {
+        "idx": 19,
+        "genMs": 1798224665299,
+        "recvMs": 1798224667852,
+        "latencyMs": 2553,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 20,
+        "genMs": 1798224669871,
+        "recvMs": 1798224671099,
+        "latencyMs": 1228,
+        "coordErrorDeg": 0.000023
+      },
+      {
+        "idx": 20,
+        "genMs": 1798224669871,
+        "recvMs": 1798224686336,
+        "latencyMs": 16465,
+        "coordErrorDeg": 0.000023
+      }
+    ]
+  },
+  "bcLatency": {
+    "matchedCount": 20,
+    "medianMs": 2903,
+    "p95Ms": 4222,
+    "maxMs": 6150,
+    "minMs": 1314,
+    "samples": [
+      {
+        "idx": 1,
+        "genMs": 1798224582660,
+        "recvMs": 1798224586882,
+        "latencyMs": 4222,
+        "coordErrorDeg": 0.000146
+      },
+      {
+        "idx": 2,
+        "genMs": 1798224587258,
+        "recvMs": 1798224589350,
+        "latencyMs": 2092,
+        "coordErrorDeg": 0.000012
+      },
+      {
+        "idx": 3,
+        "genMs": 1798224591831,
+        "recvMs": 1798224595525,
+        "latencyMs": 3694,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 4,
+        "genMs": 1798224596414,
+        "recvMs": 1798224598514,
+        "latencyMs": 2100,
+        "coordErrorDeg": 0.000023
+      },
+      {
+        "idx": 5,
+        "genMs": 1798224600996,
+        "recvMs": 1798224604557,
+        "latencyMs": 3561,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 6,
+        "genMs": 1798224605576,
+        "recvMs": 1798224607575,
+        "latencyMs": 1999,
+        "coordErrorDeg": 0.000023
+      },
+      {
+        "idx": 7,
+        "genMs": 1798224610159,
+        "recvMs": 1798224613755,
+        "latencyMs": 3596,
+        "coordErrorDeg": 0.000022
+      },
+      {
+        "idx": 8,
+        "genMs": 1798224614778,
+        "recvMs": 1798224616716,
+        "latencyMs": 1938,
+        "coordErrorDeg": 0.000022
+      },
+      {
+        "idx": 9,
+        "genMs": 1798224619467,
+        "recvMs": 1798224622795,
+        "latencyMs": 3328,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 10,
+        "genMs": 1798224624027,
+        "recvMs": 1798224625741,
+        "latencyMs": 1714,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 11,
+        "genMs": 1798224628607,
+        "recvMs": 1798224631810,
+        "latencyMs": 3203,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 12,
+        "genMs": 1798224633218,
+        "recvMs": 1798224639368,
+        "latencyMs": 6150,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 13,
+        "genMs": 1798224637794,
+        "recvMs": 1798224640887,
+        "latencyMs": 3093,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 14,
+        "genMs": 1798224642420,
+        "recvMs": 1798224644016,
+        "latencyMs": 1596,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 15,
+        "genMs": 1798224647023,
+        "recvMs": 1798224649971,
+        "latencyMs": 2948,
+        "coordErrorDeg": 0.000022
+      },
+      {
+        "idx": 16,
+        "genMs": 1798224651588,
+        "recvMs": 1798224653226,
+        "latencyMs": 1638,
+        "coordErrorDeg": 0.000023
+      },
+      {
+        "idx": 17,
+        "genMs": 1798224656161,
+        "recvMs": 1798224659064,
+        "latencyMs": 2903,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 18,
+        "genMs": 1798224660725,
+        "recvMs": 1798224662039,
+        "latencyMs": 1314,
+        "coordErrorDeg": 0.000023
+      },
+      {
+        "idx": 19,
+        "genMs": 1798224665299,
+        "recvMs": 1798224668281,
+        "latencyMs": 2982,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 20,
+        "genMs": 1798224669871,
+        "recvMs": 1798224671381,
+        "latencyMs": 1510,
+        "coordErrorDeg": 0.000023
+      }
+    ]
+  },
+  "finalLiveLocation": {
+    "latitude": 17.433942,
+    "longitude": 78.408435,
+    "speed_kmh": 0,
+    "heading": 0,
+    "accuracy_meters": 5,
+    "battery_pct": 100,
+    "device_timestamp": "2026-12-25T18:51:09.243+00:00",
+    "server_received_at": "2026-12-25T18:51:24.334+00:00"
+  },
+  "recentLogsCount": 30,
+  "note": "Driver app batches telemetry every 2 fixes (~6s) via TelemetryService.buffer; latency is measured from adb emu geo fix host clock to Parent Realtime reception on the same host clock."
+}

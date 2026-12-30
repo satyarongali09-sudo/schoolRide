@@ -1,102 +1,39 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import { Header } from '@/components/layout/Header';
-import { 
-  Bus, 
-  Plus, 
-  ShieldAlert, 
-  ShieldCheck, 
-  FileText, 
-  Calendar, 
-  AlertTriangle, 
-  CheckCircle2, 
+import {
+  Bus,
+  Plus,
+  ShieldAlert,
+  ShieldCheck,
+  CheckCircle2,
   XCircle,
   Truck,
-  Building2,
-  RefreshCw
+  RefreshCw,
+  Search,
+  Download,
+  Edit2,
+  Trash2,
+  X,
 } from 'lucide-react';
 import type { VehicleType, DocumentType } from '@schoolride/types';
-import { createClient } from '@/lib/supabase/client';
-
-export interface VehicleDocument {
-  id: string;
-  documentType: DocumentType;
-  documentNumber: string;
-  expiryDate: string; // YYYY-MM-DD
-  isExpired: boolean;
-}
-
-export interface VehicleItem {
-  id: string;
-  plateNumber: string;
-  vehicleType: VehicleType;
-  capacity: number;
-  schoolName: string;
-  isGrounded: boolean;
-  groundingReason?: string;
-  documents: VehicleDocument[];
-}
-
-const DEFAULT_INITIAL_FLEET: VehicleItem[] = [
-  {
-    id: 'v-1',
-    plateNumber: 'TS09UA0001',
-    vehicleType: 'BUS',
-    capacity: 32,
-    schoolName: 'DPS — Madhapur Main',
-    isGrounded: false,
-    documents: [
-      { id: 'd-1', documentType: 'FITNESS_CERTIFICATE', documentNumber: 'FC-TS-9871', expiryDate: '2027-06-30', isExpired: false },
-      { id: 'd-2', documentType: 'INSURANCE', documentNumber: 'INS-BAJAJ-4432', expiryDate: '2027-04-15', isExpired: false },
-      { id: 'd-3', documentType: 'POLLUTION_PUC', documentNumber: 'PUC-2026-99', expiryDate: '2027-01-10', isExpired: false },
-    ],
-  },
-  {
-    id: 'v-2',
-    plateNumber: 'TS09UA0002',
-    vehicleType: 'BUS',
-    capacity: 28,
-    schoolName: 'DPS — Madhapur Main',
-    isGrounded: false,
-    documents: [
-      { id: 'd-4', documentType: 'FITNESS_CERTIFICATE', documentNumber: 'FC-TS-9872', expiryDate: '2027-08-12', isExpired: false },
-      { id: 'd-5', documentType: 'INSURANCE', documentNumber: 'INS-ICICI-1122', expiryDate: '2027-05-20', isExpired: false },
-    ],
-  },
-  {
-    id: 'v-3',
-    plateNumber: 'TS09UA1004',
-    vehicleType: 'BUS',
-    capacity: 30,
-    schoolName: 'DPS — Madhapur Main',
-    isGrounded: true,
-    groundingReason: 'Fitness Certificate (FC) Expired on 30-Oct-2026',
-    documents: [
-      { id: 'd-6', documentType: 'FITNESS_CERTIFICATE', documentNumber: 'FC-TS-8841', expiryDate: '2026-10-30', isExpired: true },
-      { id: 'd-7', documentType: 'INSURANCE', documentNumber: 'INS-TATA-3321', expiryDate: '2027-03-01', isExpired: false },
-    ],
-  },
-  {
-    id: 'v-4',
-    plateNumber: 'TS09UB4501',
-    vehicleType: 'VAN',
-    capacity: 14,
-    schoolName: 'DPS — Madhapur Main',
-    isGrounded: false,
-    documents: [
-      { id: 'd-8', documentType: 'FITNESS_CERTIFICATE', documentNumber: 'FC-TS-9901', expiryDate: '2027-09-01', isExpired: false },
-      { id: 'd-9', documentType: 'INSURANCE', documentNumber: 'INS-HDFC-9911', expiryDate: '2027-09-01', isExpired: false },
-    ],
-  },
-];
+import { FleetService, type VehicleItem } from '@/services';
+import { buildCsvString, triggerCsvDownload } from '@/lib/sheet-engine';
+import { ToastBanner, type ToastState } from '@/components/ui/ToastBanner';
 
 export default function FleetPage() {
   const [fleet, setFleet] = useState<VehicleItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'AUTHORIZED' | 'GROUNDED'>('ALL');
+  const [toast, setToast] = useState<ToastState | null>(null);
+
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
   const [isRenewModalOpen, setIsRenewModalOpen] = useState(false);
   const [selectedVehicleForRenewal, setSelectedVehicleForRenewal] = useState<VehicleItem | null>(null);
+  const [editingVehicle, setEditingVehicle] = useState<VehicleItem | null>(null);
 
   // New vehicle form
   const [plateNumber, setPlateNumber] = useState('');
@@ -109,276 +46,125 @@ export default function FleetPage() {
   const [renewalDocType, setRenewalDocType] = useState<DocumentType>('FITNESS_CERTIFICATE');
   const [newExpiryDate, setNewExpiryDate] = useState('2027-12-31');
 
-  useEffect(() => {
-    loadFleet();
+  const loadFleet = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const loaded = await FleetService.getFleet();
+      setFleet(loaded);
+    } catch (err) {
+      console.warn('[FleetPage] Failed to load fleet:', err);
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
 
-  const loadFleet = async () => {
-    setIsLoading(true);
-    let loaded: VehicleItem[] = [];
+  useEffect(() => {
+    loadFleet();
+  }, [loadFleet]);
 
-    // 1. Read from localStorage
-    try {
-      const saved = localStorage.getItem('schoolride_saved_fleet');
-      if (saved) {
-        loaded = JSON.parse(saved);
-      }
-    } catch {
-      // LocalStorage fallback
-    }
-
-    // 2. Fetch from Supabase
-    try {
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from('vehicles')
-        .select(`
-          id,
-          plate_number,
-          vehicle_type,
-          passenger_capacity,
-          status,
-          schools (
-            name
-          ),
-          vehicle_documents (
-            id,
-            document_type,
-            document_number,
-            expiry_date,
-            verification_status
-          )
-        `)
-        .order('plate_number', { ascending: true });
-
-      if (!error && data && data.length > 0) {
-        const dbVehicles: VehicleItem[] = data.map((v: any) => {
-          const docs: VehicleDocument[] = (v.vehicle_documents || []).map((d: any) => {
-            const isExpired = new Date(d.expiry_date) < new Date();
-            return {
-              id: d.id,
-              documentType: d.document_type as DocumentType,
-              documentNumber: d.document_number,
-              expiryDate: d.expiry_date,
-              isExpired,
-            };
-          });
-
-          const hasExpiredDoc = docs.some((d) => d.isExpired);
-          const isGrounded = v.status === 'GROUNDED' || hasExpiredDoc;
-
-          return {
-            id: v.id,
-            plateNumber: v.plate_number,
-            vehicleType: v.vehicle_type as VehicleType,
-            capacity: v.passenger_capacity,
-            schoolName: v.schools?.name || 'DPS — Madhapur Main',
-            isGrounded,
-            groundingReason: hasExpiredDoc ? 'Document Expired (Compliance Grounding)' : undefined,
-            documents: docs,
-          };
-        });
-
-        // Merge unique records
-        const existingPlates = new Set(dbVehicles.map(d => d.plateNumber.toUpperCase()));
-        const uniqueLocal = loaded.filter(l => !existingPlates.has(l.plateNumber.toUpperCase()));
-        loaded = [...dbVehicles, ...uniqueLocal];
-      }
-    } catch (err) {
-      console.warn('[Fleet] Supabase query notice:', err);
-    }
-
-    if (loaded.length === 0) {
-      loaded = DEFAULT_INITIAL_FLEET;
-      try {
-        localStorage.setItem('schoolride_saved_fleet', JSON.stringify(loaded));
-      } catch {
-        // fallback
-      }
-    }
-
-    setFleet(loaded);
-    setIsLoading(false);
-  };
-
-  const persistFleet = (updated: VehicleItem[]) => {
-    setFleet(updated);
-    try {
-      localStorage.setItem('schoolride_saved_fleet', JSON.stringify(updated));
-    } catch {
-      // storage fallback
-    }
-  };
+  const filteredFleet = fleet.filter((v) => {
+    const q = searchTerm.toLowerCase();
+    const matchesSearch =
+      v.plateNumber.toLowerCase().includes(q) ||
+      v.vehicleType.toLowerCase().includes(q) ||
+      v.schoolName.toLowerCase().includes(q);
+    const matchesStatus =
+      statusFilter === 'ALL' ||
+      (statusFilter === 'AUTHORIZED' && !v.isGrounded) ||
+      (statusFilter === 'GROUNDED' && v.isGrounded);
+    return matchesSearch && matchesStatus;
+  });
 
   const handleRegisterVehicle = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!plateNumber) return;
 
-    const cleanPlate = plateNumber.trim().toUpperCase().replace(/\s+/g, '');
-    if (fleet.some(v => v.plateNumber === cleanPlate)) {
-      alert(`Vehicle with plate ${cleanPlate} already registered!`);
+    const cleanPlate = plateNumber.trim().toUpperCase().replace(/\s+/g, '-');
+    if (fleet.some((v) => v.plateNumber.toUpperCase() === cleanPlate)) {
+      setToast({ type: 'error', message: `Vehicle ${cleanPlate} is already registered.` });
       return;
     }
 
-    const isFcExpired = new Date(fcExpiry) < new Date();
-    const isInsExpired = new Date(insuranceExpiry) < new Date();
-    const isGrounded = isFcExpired || isInsExpired;
-
-    const newVehicle: VehicleItem = {
-      id: `v-${Date.now()}`,
-      plateNumber: cleanPlate,
-      vehicleType,
-      capacity: parseInt(capacity, 10) || 30,
-      schoolName: 'DPS — Madhapur Main',
-      isGrounded,
-      groundingReason: isGrounded ? 'Statutory Document Expired' : undefined,
-      documents: [
-        {
-          id: `d-${Date.now()}-1`,
-          documentType: 'FITNESS_CERTIFICATE',
-          documentNumber: `FC-${cleanPlate}`,
-          expiryDate: fcExpiry,
-          isExpired: isFcExpired,
-        },
-        {
-          id: `d-${Date.now()}-2`,
-          documentType: 'INSURANCE',
-          documentNumber: `INS-${cleanPlate}`,
-          expiryDate: insuranceExpiry,
-          isExpired: isInsExpired,
-        },
-      ],
-    };
-
-    // Insert into Supabase
     try {
-      const supabase = createClient();
-      const { data: orgs } = await supabase.from('organizations').select('id').limit(1);
-      const { data: schools } = await supabase.from('schools').select('id').limit(1);
-      const orgId = orgs?.[0]?.id;
-      const schoolId = schools?.[0]?.id;
+      const registered = await FleetService.registerVehicle({
+        plateNumber: cleanPlate,
+        vehicleType,
+        capacity: parseInt(capacity, 10) || 30,
+        fcExpiry,
+        insuranceExpiry,
+      });
 
-      if (orgId) {
-        const { data: insertedVeh, error: vehErr } = await supabase
-          .from('vehicles')
-          .insert({
-            organization_id: orgId,
-            school_id: schoolId || null,
-            plate_number: cleanPlate,
-            vehicle_type: vehicleType,
-            passenger_capacity: parseInt(capacity, 10) || 30,
-            status: isGrounded ? 'GROUNDED' : 'ACTIVE',
-          })
-          .select('id')
-          .single();
-
-        if (insertedVeh?.id) {
-          await supabase.from('vehicle_documents').insert([
-            {
-              vehicle_id: insertedVeh.id,
-              document_type: 'FITNESS_CERTIFICATE',
-              document_number: `FC-${cleanPlate}`,
-              expiry_date: fcExpiry,
-              document_url: 'https://documents.schoolride.local/fc',
-              verification_status: 'APPROVED',
-            },
-            {
-              vehicle_id: insertedVeh.id,
-              document_type: 'INSURANCE',
-              document_number: `INS-${cleanPlate}`,
-              expiry_date: insuranceExpiry,
-              document_url: 'https://documents.schoolride.local/insurance',
-              verification_status: 'APPROVED',
-            },
-          ]);
-        }
-      }
-    } catch (err) {
-      console.warn('[Fleet] Supabase registration notice:', err);
+      const updated = [registered, ...fleet];
+      setFleet(updated);
+      FleetService.persistFleet(updated);
+      setIsRegisterModalOpen(false);
+      setPlateNumber('');
+      setToast({
+        type: 'success',
+        message: `Registered vehicle ${registered.plateNumber} (${registered.capacity} seats).`,
+      });
+    } catch (err: any) {
+      setToast({ type: 'error', message: err.message || 'Failed to register vehicle.' });
     }
+  };
 
-    persistFleet([...fleet, newVehicle]);
-    setIsRegisterModalOpen(false);
-    setPlateNumber('');
+  const handleSaveEditVehicle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingVehicle) return;
+    await FleetService.updateVehicle(editingVehicle);
+    setFleet((prev) =>
+      prev.map((v) => (v.plateNumber === editingVehicle.plateNumber ? editingVehicle : v))
+    );
+    setToast({
+      type: 'success',
+      message: `Updated ${editingVehicle.plateNumber} specifications.`,
+    });
+    setEditingVehicle(null);
+  };
+
+  const handleDeleteVehicle = async (plate: string) => {
+    await FleetService.deleteVehicle(plate);
+    setFleet((prev) => prev.filter((v) => v.plateNumber !== plate));
+    setToast({ type: 'info', message: `Removed vehicle ${plate} from fleet.` });
   };
 
   const handleRenewDocument = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedVehicleForRenewal) return;
 
-    const isNowExpired = new Date(newExpiryDate) < new Date();
+    const updatedVeh = await FleetService.renewDocument(
+      selectedVehicleForRenewal.plateNumber,
+      renewalDocType,
+      newExpiryDate
+    );
 
-    // Update in Supabase
-    try {
-      const supabase = createClient();
-      const { data: vehData } = await supabase
-        .from('vehicles')
-        .select('id')
-        .eq('plate_number', selectedVehicleForRenewal.plateNumber)
-        .maybeSingle();
-
-      if (vehData?.id) {
-        // Upsert document
-        await supabase
-          .from('vehicle_documents')
-          .upsert({
-            vehicle_id: vehData.id,
-            document_type: renewalDocType,
-            document_number: `DOC-${selectedVehicleForRenewal.plateNumber}-${Date.now().toString().slice(-4)}`,
-            expiry_date: newExpiryDate,
-            document_url: 'https://documents.schoolride.local/renewed',
-            verification_status: 'APPROVED',
-          }, { onConflict: 'vehicle_id,document_type' });
-
-        if (!isNowExpired) {
-          await supabase
-            .from('vehicles')
-            .update({ status: 'ACTIVE' })
-            .eq('id', vehData.id);
-        }
-      }
-    } catch (err) {
-      console.warn('[Fleet] Supabase document renewal notice:', err);
-    }
-
-    const updatedFleet = fleet.map((v) => {
-      if (v.id === selectedVehicleForRenewal.id) {
-        let matched = false;
-        const updatedDocs = v.documents.map((doc) => {
-          if (doc.documentType === renewalDocType) {
-            matched = true;
-            return {
-              ...doc,
-              expiryDate: newExpiryDate,
-              isExpired: isNowExpired,
-            };
-          }
-          return doc;
-        });
-
-        if (!matched) {
-          updatedDocs.push({
-            id: `d-${Date.now()}`,
-            documentType: renewalDocType,
-            documentNumber: `DOC-${newExpiryDate}`,
-            expiryDate: newExpiryDate,
-            isExpired: isNowExpired,
-          });
-        }
-
-        const hasExpiredDoc = updatedDocs.some((d) => d.isExpired);
-        return {
-          ...v,
-          isGrounded: hasExpiredDoc,
-          groundingReason: hasExpiredDoc ? 'Document Expired (Statutory Grounding)' : undefined,
-          documents: updatedDocs,
-        };
-      }
-      return v;
-    });
-
-    persistFleet(updatedFleet);
+    const reloaded = await FleetService.getFleet();
+    setFleet(reloaded);
     setIsRenewModalOpen(false);
+    setSelectedVehicleForRenewal(null);
+    setToast({
+      type: updatedVeh?.isGrounded ? 'info' : 'success',
+      message: updatedVeh?.isGrounded
+        ? `Updated ${renewalDocType.replace('_', ' ')} for ${selectedVehicleForRenewal.plateNumber}. Other documents still require renewal.`
+        : `Renewed ${renewalDocType.replace('_', ' ')} for ${selectedVehicleForRenewal.plateNumber}. Dispatch authorized.`,
+    });
+  };
+
+  const handleExportCsv = () => {
+    const csv = buildCsvString(
+      'fleet',
+      filteredFleet.map((v) => ({
+        plate_number: v.plateNumber,
+        vehicle_type: v.vehicleType,
+        passenger_capacity: String(v.capacity),
+        fc_expiry_date:
+          v.documents.find((d) => d.documentType === 'FITNESS_CERTIFICATE')?.expiryDate || '',
+        insurance_expiry_date:
+          v.documents.find((d) => d.documentType === 'INSURANCE')?.expiryDate || '',
+        ownership_model: v.ownershipModel || 'CAPTIVE',
+      }))
+    );
+    triggerCsvDownload(`fleet_inventory_${new Date().toISOString().slice(0, 10)}.csv`, csv);
   };
 
   return (
@@ -387,16 +173,28 @@ export default function FleetPage() {
         title="Fleet Inventory & Statutory Compliance"
         subtitle="RTO vehicle registration, AIS-140 compliance, automated grounding, and document lifecycle"
         actions={
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center flex-wrap gap-2">
             <button
+              type="button"
               onClick={loadFleet}
               className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold rounded-lg transition"
-              title="Refresh fleet list"
             >
-              <RefreshCw className={`w-3.5 h-3.5 text-slate-600 ${isLoading ? 'animate-spin' : ''}`} />
+              <RefreshCw
+                className={`w-3.5 h-3.5 text-slate-600 ${isLoading ? 'animate-spin' : ''}`}
+              />
               <span>Refresh</span>
             </button>
             <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={filteredFleet.length === 0}
+              className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold rounded-lg transition disabled:opacity-40"
+            >
+              <Download className="w-3.5 h-3.5 text-slate-600" />
+              <span>Export CSV</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setIsRegisterModalOpen(true)}
               className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold rounded-lg transition shadow-sm"
             >
@@ -408,6 +206,8 @@ export default function FleetPage() {
       />
 
       <div className="p-6 space-y-6">
+        <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
+
         {/* Compliance Summary Bar */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center space-x-3">
@@ -416,7 +216,7 @@ export default function FleetPage() {
             </div>
             <div>
               <span className="text-xs text-slate-500 block">Dispatch Authorized</span>
-              <span className="text-xl font-black text-slate-900">
+              <span className="text-xl font-black text-slate-900 tabular-nums">
                 {fleet.filter((v) => !v.isGrounded).length} Vehicles
               </span>
             </div>
@@ -428,7 +228,7 @@ export default function FleetPage() {
             </div>
             <div>
               <span className="text-xs text-slate-500 block">Grounded for Compliance</span>
-              <span className="text-xl font-black text-rose-600">
+              <span className="text-xl font-black text-rose-600 tabular-nums">
                 {fleet.filter((v) => v.isGrounded).length} Vehicles
               </span>
             </div>
@@ -440,18 +240,50 @@ export default function FleetPage() {
             </div>
             <div>
               <span className="text-xs text-slate-500 block">Total Passenger Capacity</span>
-              <span className="text-xl font-black text-slate-900">
+              <span className="text-xl font-black text-slate-900 tabular-nums">
                 {fleet.reduce((acc, v) => acc + v.capacity, 0)} Seats
               </span>
             </div>
           </div>
         </div>
 
+        {/* Search & Filter */}
+        <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+          <div className="relative flex-1 max-w-md">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search by plate number, vehicle type..."
+              className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-9 pr-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
+            />
+          </div>
+
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as any)}
+            className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-800"
+          >
+            <option value="ALL">All Vehicles ({fleet.length})</option>
+            <option value="AUTHORIZED">
+              Authorized ({fleet.filter((v) => !v.isGrounded).length})
+            </option>
+            <option value="GROUNDED">
+              Grounded ({fleet.filter((v) => v.isGrounded).length})
+            </option>
+          </select>
+        </div>
+
         {/* Fleet Table */}
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-900">Registered Vehicles & Document Status</h3>
-            <span className="text-xs text-slate-500">Automated Database Triggers Enforce Dispatch Grounding</span>
+            <h3 className="text-sm font-bold text-slate-900">
+              Registered Vehicles &amp; Document Status
+            </h3>
+            <span className="text-xs text-slate-500">
+              Automated Grounding Enforces Dispatch Compliance
+            </span>
           </div>
 
           <div className="overflow-x-auto">
@@ -459,8 +291,8 @@ export default function FleetPage() {
               <thead className="bg-slate-50 text-slate-600 uppercase font-bold tracking-wider border-b border-slate-200">
                 <tr>
                   <th className="px-4 py-3">Registration Plate</th>
-                  <th className="px-4 py-3">Type & Capacity</th>
-                  <th className="px-4 py-3">Campus Assignment</th>
+                  <th className="px-4 py-3">Type &amp; Capacity</th>
+                  <th className="px-4 py-3">Campus / Ownership</th>
                   <th className="px-4 py-3">Compliance Documents</th>
                   <th className="px-4 py-3">Dispatch Status</th>
                   <th className="px-4 py-3 text-right">Actions</th>
@@ -471,27 +303,61 @@ export default function FleetPage() {
                   <tr>
                     <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
                       <RefreshCw className="w-5 h-5 mx-auto animate-spin mb-2 text-amber-500" />
-                      Loading fleet inventory from database...
+                      Loading fleet inventory...
                     </td>
                   </tr>
-                ) : fleet.length === 0 ? (
+                ) : filteredFleet.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
-                      No vehicles found. Click &quot;Register Vehicle&quot; to add to the campus fleet.
+                    <td colSpan={6} className="px-4 py-16 text-center">
+                      <div className="flex flex-col items-center justify-center max-w-sm mx-auto">
+                        <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 mb-3">
+                          <Bus className="w-6 h-6 text-slate-400" />
+                        </div>
+                        <h3 className="text-sm font-bold text-slate-900">
+                          {fleet.length === 0
+                            ? 'No Fleet Vehicles Registered'
+                            : 'No Vehicles Match Filter'}
+                        </h3>
+                        <p className="text-xs text-slate-500 mt-1">
+                          Register buses, vans, or contractor vehicles with seating capacity and FC/insurance documents.
+                        </p>
+                        <div className="flex items-center gap-2 mt-4">
+                          <button
+                            type="button"
+                            onClick={() => setIsRegisterModalOpen(true)}
+                            className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold transition"
+                          >
+                            Register Vehicle
+                          </button>
+                          <Link
+                            href="/institution/data-center"
+                            className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition"
+                          >
+                            Upload Fleet Sheet
+                          </Link>
+                        </div>
+                      </div>
                     </td>
                   </tr>
                 ) : (
-                  fleet.map((vehicle) => (
+                  filteredFleet.map((vehicle) => (
                     <tr key={vehicle.id} className="hover:bg-slate-50/80 transition">
                       <td className="px-4 py-3.5 font-mono font-bold text-slate-900">
                         {vehicle.plateNumber}
                       </td>
                       <td className="px-4 py-3.5">
                         <span className="font-semibold text-slate-800">{vehicle.vehicleType}</span>
-                        <span className="text-slate-400 block text-[11px]">{vehicle.capacity} Passenger Seats</span>
+                        <span className="text-slate-400 block text-[11px] tabular-nums">
+                          {vehicle.capacity} Passenger Seats
+                        </span>
                       </td>
                       <td className="px-4 py-3.5">
-                        <span className="font-medium text-slate-800">{vehicle.schoolName}</span>
+                        <span className="font-medium text-slate-800 block">
+                          {vehicle.schoolName}
+                        </span>
+                        <span className="text-[10px] font-mono text-slate-400">
+                          {vehicle.ownershipModel || 'CAPTIVE'}
+                        </span>
                       </td>
                       <td className="px-4 py-3.5">
                         <div className="space-y-1">
@@ -502,10 +368,16 @@ export default function FleetPage() {
                               ) : (
                                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                               )}
-                              <span className={doc.isExpired ? 'font-bold text-rose-700' : 'text-slate-700'}>
-                                {doc.documentType.replace('_', ' ')}:
+                              <span
+                                className={
+                                  doc.isExpired ? 'font-bold text-rose-700' : 'text-slate-700'
+                                }
+                              >
+                                {doc.documentType.replace(/_/g, ' ')}:
                               </span>
-                              <span className="font-mono text-slate-500">Exp {doc.expiryDate}</span>
+                              <span className="font-mono text-slate-500">
+                                Exp {doc.expiryDate}
+                              </span>
                             </div>
                           ))}
                         </div>
@@ -529,15 +401,34 @@ export default function FleetPage() {
                         )}
                       </td>
                       <td className="px-4 py-3.5 text-right">
-                        <button
-                          onClick={() => {
-                            setSelectedVehicleForRenewal(vehicle);
-                            setIsRenewModalOpen(true);
-                          }}
-                          className="text-amber-600 font-bold hover:underline"
-                        >
-                          Renew Docs
-                        </button>
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setEditingVehicle({ ...vehicle })}
+                            title="Edit Vehicle"
+                            className="p-1.5 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-900"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteVehicle(vehicle.plateNumber)}
+                            title="Delete Vehicle"
+                            className="p-1.5 rounded hover:bg-rose-50 text-slate-400 hover:text-rose-600"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedVehicleForRenewal(vehicle);
+                              setIsRenewModalOpen(true);
+                            }}
+                            className="text-amber-600 font-bold hover:underline"
+                          >
+                            Renew Docs
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -551,23 +442,31 @@ export default function FleetPage() {
       {/* Register Vehicle Modal */}
       {isRegisterModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 animate-in fade-in duration-200">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
-              <h3 className="font-bold text-base text-slate-900">Register Vehicle & Upload Compliance</h3>
-              <button onClick={() => setIsRegisterModalOpen(false)} className="text-slate-400 hover:text-slate-600 text-lg font-bold">
-                &times;
+              <h3 className="font-bold text-base text-slate-900">
+                Register Vehicle &amp; Compliance
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsRegisterModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 p-1"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
 
             <form onSubmit={handleRegisterVehicle} className="space-y-3.5 text-xs">
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Registration Plate (RTO) *</label>
+                <label className="block font-medium text-slate-700 mb-1">
+                  Registration Plate (RTO) *
+                </label>
                 <input
                   type="text"
                   required
                   value={plateNumber}
                   onChange={(e) => setPlateNumber(e.target.value.toUpperCase())}
-                  placeholder="e.g. TS09UA5555"
+                  placeholder="e.g. TS-09-UA-5555"
                   className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-mono uppercase focus:ring-2 focus:ring-amber-500 focus:outline-none"
                 />
               </div>
@@ -577,50 +476,58 @@ export default function FleetPage() {
                   <label className="block font-medium text-slate-700 mb-1">Vehicle Type *</label>
                   <select
                     value={vehicleType}
-                    onChange={(e) => setVehicleType(e.target.value as any)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none font-medium"
+                    onChange={(e) => setVehicleType(e.target.value as VehicleType)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-medium"
                   >
                     <option value="BUS">School Bus</option>
                     <option value="MINIBUS">Mini Bus</option>
                     <option value="VAN">Van</option>
-                    <option value="AUTO_RICKSHAW">Auto Rickshaw</option>
+                    <option value="AUTO">Auto Rickshaw</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Passenger Capacity *</label>
+                  <label className="block font-medium text-slate-700 mb-1">
+                    Passenger Capacity *
+                  </label>
                   <input
                     type="number"
                     required
-                    min={4}
+                    min={3}
                     max={80}
                     value={capacity}
                     onChange={(e) => setCapacity(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs"
                   />
                 </div>
               </div>
 
               <div className="border-t border-slate-100 pt-3">
-                <label className="block font-bold text-slate-800 mb-2">Statutory Documents (AIS-140)</label>
+                <label className="block font-bold text-slate-800 mb-2">
+                  Statutory Documents (AIS-140)
+                </label>
                 <div className="space-y-2">
                   <div>
-                    <label className="block font-medium text-slate-700 mb-1">Fitness Certificate (FC) Expiry Date *</label>
+                    <label className="block font-medium text-slate-700 mb-1">
+                      Fitness Certificate (FC) Expiry Date *
+                    </label>
                     <input
                       type="date"
                       required
                       value={fcExpiry}
                       onChange={(e) => setFcExpiry(e.target.value)}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none font-mono"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-mono"
                     />
                   </div>
                   <div>
-                    <label className="block font-medium text-slate-700 mb-1">Commercial Insurance Expiry Date *</label>
+                    <label className="block font-medium text-slate-700 mb-1">
+                      Commercial Insurance Expiry Date *
+                    </label>
                     <input
                       type="date"
                       required
                       value={insuranceExpiry}
                       onChange={(e) => setInsuranceExpiry(e.target.value)}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none font-mono"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-mono"
                     />
                   </div>
                 </div>
@@ -646,17 +553,114 @@ export default function FleetPage() {
         </div>
       )}
 
+      {/* Edit Vehicle Modal */}
+      {editingVehicle && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-6">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+              <div>
+                <h3 className="font-bold text-base text-slate-900">Edit Vehicle</h3>
+                <p className="text-xs text-slate-500 font-mono">{editingVehicle.plateNumber}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingVehicle(null)}
+                className="text-slate-400 hover:text-slate-600 p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveEditVehicle} className="space-y-3.5 text-xs">
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Vehicle Type</label>
+                <select
+                  value={editingVehicle.vehicleType}
+                  onChange={(e) =>
+                    setEditingVehicle({
+                      ...editingVehicle,
+                      vehicleType: e.target.value as VehicleType,
+                    })
+                  }
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 font-medium"
+                >
+                  <option value="BUS">School Bus</option>
+                  <option value="MINIBUS">Mini Bus</option>
+                  <option value="VAN">Van</option>
+                  <option value="AUTO">Auto Rickshaw</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Capacity (Seats)</label>
+                <input
+                  type="number"
+                  min={3}
+                  max={80}
+                  value={editingVehicle.capacity}
+                  onChange={(e) =>
+                    setEditingVehicle({
+                      ...editingVehicle,
+                      capacity: parseInt(e.target.value, 10) || 30,
+                    })
+                  }
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Ownership Model</label>
+                <select
+                  value={editingVehicle.ownershipModel || 'CAPTIVE'}
+                  onChange={(e) =>
+                    setEditingVehicle({
+                      ...editingVehicle,
+                      ownershipModel: e.target.value as any,
+                    })
+                  }
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 font-medium"
+                >
+                  <option value="CAPTIVE">CAPTIVE</option>
+                  <option value="LEASED">LEASED</option>
+                  <option value="CONTRACTOR">CONTRACTOR</option>
+                </select>
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setEditingVehicle(null)}
+                  className="px-3.5 py-2 text-slate-600 hover:bg-slate-100 rounded-lg font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg shadow-sm"
+                >
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Renew Document Modal */}
       {isRenewModalOpen && selectedVehicleForRenewal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 animate-in fade-in duration-200">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
               <div>
-                <h3 className="font-bold text-base text-slate-900">Renew Compliance Document</h3>
-                <p className="text-xs text-slate-500 font-mono">Vehicle: {selectedVehicleForRenewal.plateNumber}</p>
+                <h3 className="font-bold text-base text-slate-900">
+                  Renew Compliance Document
+                </h3>
+                <p className="text-xs text-slate-500 font-mono">
+                  Vehicle: {selectedVehicleForRenewal.plateNumber}
+                </p>
               </div>
-              <button onClick={() => setIsRenewModalOpen(false)} className="text-slate-400 hover:text-slate-600 text-lg font-bold">
-                &times;
+              <button
+                type="button"
+                onClick={() => setIsRenewModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 p-1"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
 
@@ -665,29 +669,32 @@ export default function FleetPage() {
                 <label className="block font-medium text-slate-700 mb-1">Document Type</label>
                 <select
                   value={renewalDocType}
-                  onChange={(e) => setRenewalDocType(e.target.value as any)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none font-medium"
+                  onChange={(e) => setRenewalDocType(e.target.value as DocumentType)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-medium"
                 >
                   <option value="FITNESS_CERTIFICATE">Fitness Certificate (FC)</option>
                   <option value="INSURANCE">Commercial Insurance</option>
                   <option value="POLLUTION_PUC">Pollution Under Control (PUC)</option>
                   <option value="PERMIT">School Bus Transport Permit</option>
+                  <option value="REGISTRATION_RC">Registration Certificate (RC)</option>
                 </select>
               </div>
 
               <div>
-                <label className="block font-medium text-slate-700 mb-1">New Expiry Date (Valid until) *</label>
+                <label className="block font-medium text-slate-700 mb-1">
+                  New Expiry Date (Valid until) *
+                </label>
                 <input
                   type="date"
                   required
                   value={newExpiryDate}
                   onChange={(e) => setNewExpiryDate(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none font-mono"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-mono"
                 />
               </div>
 
               <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-900 text-[11px] leading-relaxed">
-                Upon updating with a future expiry date, the automated database grounding rule will lift the dispatch lock immediately.
+                Upon updating with a future expiry date, the automated grounding rule lifts the dispatch lock as soon as all documents are valid.
               </div>
 
               <div className="flex items-center justify-end space-x-2 pt-4 border-t border-slate-100">

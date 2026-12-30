@@ -2,81 +2,47 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { Header } from '@/components/layout/Header';
-import { 
-  MapPin, 
-  Plus, 
-  Bus, 
-  User, 
-  Clock, 
-  ArrowUpDown, 
-  Trash2, 
-  ChevronUp, 
-  ChevronDown, 
+import {
+  MapPin,
+  Plus,
+  Bus,
+  User,
+  Trash2,
+  ChevronUp,
+  ChevronDown,
   ShieldCheck,
-  CheckCircle2,
   Navigation,
   Sun,
   Sunset,
   Save,
   Crosshair,
   Edit2,
-  AlertCircle
+  ArrowLeftRight,
+  Download,
+  X,
+  AlertTriangle,
+  RefreshCw,
+  WifiOff,
+  Layers,
 } from 'lucide-react';
 import type { TripSessionType } from '@schoolride/types';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { createClient } from '@/lib/supabase/client';
+import {
+  RouteService,
+  FleetService,
+  DriverService,
+  type RouteItem,
+  type RouteStopItem,
+} from '@/services';
+import { buildCsvString, triggerCsvDownload } from '@/lib/sheet-engine';
+import { ToastBanner, type ToastState } from '@/components/ui/ToastBanner';
 
-interface RouteStopItem {
-  id: string;
-  name: string;
-  latitude: number;
-  longitude: number;
-  geofenceRadiusMeters: number;
-  plannedArrivalTime: string; // HH:MM
-  sequenceIndex: number;
-}
-
-interface RouteItem {
-  id: string;
-  name: string;
-  sessionType: TripSessionType;
-  assignedVehicle: string;
-  assignedDriver: string;
-  stops: RouteStopItem[];
-}
-
-const INITIAL_ROUTES: RouteItem[] = [
-  {
-    id: 'r-1',
-    name: 'Route 101 — Jubilee Hills Express (Morning)',
-    sessionType: 'MORNING',
-    assignedVehicle: 'TS09UA0001 (Bus, 32 Seats)',
-    assignedDriver: 'Ramesh Kumar (+919877770001)',
-    stops: [
-      { id: 'st-1', name: 'Road No. 10 Junction', latitude: 17.4325, longitude: 78.4071, geofenceRadiusMeters: 100, plannedArrivalTime: '07:15', sequenceIndex: 1 },
-      { id: 'st-2', name: 'Journalist Colony', latitude: 17.4289, longitude: 78.4112, geofenceRadiusMeters: 100, plannedArrivalTime: '07:25', sequenceIndex: 2 },
-      { id: 'st-3', name: 'Road No. 36 Circle', latitude: 17.4362, longitude: 78.4023, geofenceRadiusMeters: 120, plannedArrivalTime: '07:38', sequenceIndex: 3 },
-      { id: 'st-4', name: 'DPS Madhapur Campus Gate 2', latitude: 17.4485, longitude: 78.3908, geofenceRadiusMeters: 150, plannedArrivalTime: '08:00', sequenceIndex: 4 },
-    ],
-  },
-  {
-    id: 'r-2',
-    name: 'Route 101 — Jubilee Hills Drop (Afternoon)',
-    sessionType: 'AFTERNOON',
-    assignedVehicle: 'TS09UA0001 (Bus, 32 Seats)',
-    assignedDriver: 'Ramesh Kumar (+919877770001)',
-    stops: [
-      { id: 'st-5', name: 'DPS Madhapur Campus Gate 1', latitude: 17.4485, longitude: 78.3908, geofenceRadiusMeters: 150, plannedArrivalTime: '15:15', sequenceIndex: 1 },
-      { id: 'st-6', name: 'Road No. 36 Circle', latitude: 17.4362, longitude: 78.4023, geofenceRadiusMeters: 120, plannedArrivalTime: '15:35', sequenceIndex: 2 },
-      { id: 'st-7', name: 'Journalist Colony', latitude: 17.4289, longitude: 78.4112, geofenceRadiusMeters: 100, plannedArrivalTime: '15:48', sequenceIndex: 3 },
-      { id: 'st-8', name: 'Road No. 10 Junction', latitude: 17.4325, longitude: 78.4071, geofenceRadiusMeters: 100, plannedArrivalTime: '16:00', sequenceIndex: 4 },
-    ],
-  },
-];
-
-// Helper: generate circle GeoJSON polygon for geofences
-function createCirclePolygon(center: [number, number], radiusMeters: number, points = 32): [number, number][] {
+function createCirclePolygon(
+  center: [number, number],
+  radiusMeters: number,
+  points = 32
+): [number, number][] {
   const [lng, lat] = center;
   const km = radiusMeters / 1000;
   const coords: [number, number][] = [];
@@ -89,206 +55,388 @@ function createCirclePolygon(center: [number, number], radiusMeters: number, poi
     const y = distanceY * Math.sin(theta);
     coords.push([lng + x, lat + y]);
   }
-  coords.push(coords[0]); // close loop
+  coords.push(coords[0]);
   return coords;
 }
 
+type BasemapStatus =
+  | 'LOADING'
+  | 'STREET_TILES'
+  | 'TILES_UNAVAILABLE'
+  | 'OFFLINE'
+  | 'WEBGL_FALLBACK';
+
+function buildResilientBasemapStyle(includeStreetTiles: boolean): maplibregl.StyleSpecification {
+  const sources: Record<string, maplibregl.SourceSpecification> = {};
+  const layers: maplibregl.LayerSpecification[] = [
+    {
+      id: 'corridor-bg',
+      type: 'background',
+      paint: { 'background-color': '#f1f5f9' },
+    },
+  ];
+
+  if (includeStreetTiles) {
+    const customTileTemplate = process.env.NEXT_PUBLIC_MAPLIBRE_TILES_URL;
+    const tileUrl =
+      customTileTemplate && customTileTemplate.includes('{z}')
+        ? customTileTemplate
+        : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+    sources['osm-streets'] = {
+      type: 'raster',
+      tiles: [tileUrl],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: '&copy; OpenStreetMap contributors',
+    };
+    layers.push({
+      id: 'osm-streets-layer',
+      type: 'raster',
+      source: 'osm-streets',
+      paint: { 'raster-opacity': 0.96, 'raster-fade-duration': 150 },
+    });
+  }
+
+  return {
+    version: 8,
+    sources,
+    layers,
+  };
+}
+
 export default function RoutesPage() {
-  const [routes, setRoutes] = useState<RouteItem[]>(INITIAL_ROUTES);
+  const [routes, setRoutes] = useState<RouteItem[]>([]);
   const [sessionFilter, setSessionFilter] = useState<'ALL' | 'MORNING' | 'AFTERNOON'>('ALL');
-  const [selectedRouteId, setSelectedRouteId] = useState<string>(INITIAL_ROUTES[0].id);
+  const [selectedRouteId, setSelectedRouteId] = useState<string>('');
   const [isAddRouteModalOpen, setIsAddRouteModalOpen] = useState(false);
-  const [saveStatus, setSaveStatus] = useState<string | null>(null);
+  const [editingRouteMeta, setEditingRouteMeta] = useState<RouteItem | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
 
   // New Route state
   const [newRouteName, setNewRouteName] = useState('');
   const [newSessionType, setNewSessionType] = useState<TripSessionType>('MORNING');
-  const [newVehicle, setNewVehicle] = useState('TS09UA0002');
-  const [newDriver, setNewDriver] = useState('Srinivas Rao');
+  const [newVehicle, setNewVehicle] = useState('');
+  const [newDriver, setNewDriver] = useState('');
+  const [availableVehicles, setAvailableVehicles] = useState<{ plate: string; type: string }[]>([]);
+  const [availableDrivers, setAvailableDrivers] = useState<{ name: string; phone: string }[]>([]);
 
   // Stop add state
   const [stopName, setStopName] = useState('');
-  const [stopLat, setStopLat] = useState('17.4350');
-  const [stopLng, setStopLng] = useState('78.4100');
+  const [stopLat, setStopLat] = useState('17.4485');
+  const [stopLng, setStopLng] = useState('78.3908');
   const [stopRadius, setStopRadius] = useState(100);
   const [stopTime, setStopTime] = useState('07:30');
 
   // Stop edit modal
   const [editingStop, setEditingStop] = useState<RouteStopItem | null>(null);
+  const [basemapStatus, setBasemapStatus] = useState<BasemapStatus>('LOADING');
+  const [viewMode, setViewMode] = useState<'MAP' | 'SCHEMATIC'>('MAP');
+  const [tileRetryNonce, setTileRetryNonce] = useState(0);
 
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
   const clickMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const activeRouteRef = useRef<RouteItem | undefined>(undefined);
+  const tileErrorCountRef = useRef(0);
 
-  const supabase = createClient();
-
-  // Load saved routes on initial mount from localStorage and Supabase
   useEffect(() => {
-    // 1. Check local storage cache to preserve saved edits across reloads
-    const cached = localStorage.getItem('schoolride_saved_routes');
-    if (cached) {
+    async function initRoutes() {
       try {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setRoutes(parsed);
-          setSelectedRouteId(parsed[0].id);
+        const loadedRoutes = await RouteService.getRoutes('ALL');
+        if (loadedRoutes.length > 0) {
+          setRoutes(loadedRoutes);
+          setSelectedRouteId(loadedRoutes[0].id);
         }
+
+        const fleet = await FleetService.getFleet();
+        setAvailableVehicles(
+          fleet.map((v) => ({ plate: v.plateNumber, type: v.vehicleType || 'BUS' }))
+        );
+
+        const { drivers } = await DriverService.getCrew();
+        setAvailableDrivers(drivers.map((d) => ({ name: d.fullName, phone: d.phone || '' })));
       } catch (err) {
-        console.warn('[Routes] Error restoring cached routes:', err);
+        console.warn('[RoutesPage] Init error:', err);
       }
     }
 
-    // 2. Fetch routes from Supabase database if connected
-    async function loadDatabaseRoutes() {
-      try {
-        const { data: dbRoutes, error } = await supabase
-          .from('routes')
-          .select('id, name, route_type, estimated_duration_minutes, total_distance_km, is_active, route_stops(id, sequence_index, stop_name, latitude, longitude, geofence_radius_meters, planned_arrival_time)')
-          .order('name');
-
-        if (!error && dbRoutes && dbRoutes.length > 0) {
-          const mapped: RouteItem[] = dbRoutes.map((r: any) => ({
-            id: r.id,
-            name: r.name,
-            sessionType: r.route_type === 'AFTERNOON_DROP' ? 'AFTERNOON' : 'MORNING',
-            assignedVehicle: 'TS09UA0001 (Bus, 32 Seats)',
-            assignedDriver: 'Ramesh Kumar (+919877770001)',
-            stops: (r.route_stops || [])
-              .sort((a: any, b: any) => a.sequence_index - b.sequence_index)
-              .map((s: any) => ({
-                id: s.id,
-                name: s.stop_name,
-                latitude: Number(s.latitude),
-                longitude: Number(s.longitude),
-                geofenceRadiusMeters: Number(s.geofence_radius_meters || 100),
-                plannedArrivalTime: s.planned_arrival_time ? s.planned_arrival_time.slice(0, 5) : '07:30',
-                sequenceIndex: s.sequence_index,
-              })),
-          }));
-
-          setRoutes(mapped);
-          setSelectedRouteId(mapped[0].id);
-        }
-      } catch (err) {
-        // Fallback to initial / cached routes gracefully
-      }
-    }
-
-    loadDatabaseRoutes();
+    initRoutes();
   }, []);
 
-  const filteredRoutes = routes.filter((r) => 
+  const filteredRoutes = routes.filter((r) =>
     sessionFilter === 'ALL' ? true : r.sessionType === sessionFilter
   );
 
-  const activeRoute = routes.find((r) => r.id === selectedRouteId) || filteredRoutes[0] || routes[0];
+  const activeRoute =
+    filteredRoutes.find((r) => r.id === selectedRouteId) || filteredRoutes[0] || routes[0];
+  activeRouteRef.current = activeRoute;
 
-  // Initialize MapLibre GL instance with worker fix and style resolution
-  useEffect(() => {
-    if (!mapContainerRef.current || mapRef.current) return;
+  const updateMapLayersRef = useRef<(route: RouteItem | undefined) => void>(() => {});
 
-    // RULE 4 FIX: Configure static self-hosted worker URL to prevent Next.js worker-loading failure
-    const workerUrl = process.env.NEXT_PUBLIC_MAPLIBRE_WORKER_URL || '/maplibre-gl-worker.mjs';
-    maplibregl.setWorkerUrl(workerUrl);
+  const updateMapLayers = (route: RouteItem | undefined) => {
+    const map = mapRef.current;
+    if (!map || !map.isStyleLoaded()) return;
 
-    // Resolve MapTiler styles or fallback vector tiles
-    let styleUrl = 
-      process.env.NEXT_PUBLIC_MAPLIBRE_STYLE_URL || 
-      process.env.NEXT_PUBLIC_MAPLIBRE_TILES_URL || 
-      'https://demotiles.maplibre.org/style.json';
+    markersRef.current.forEach((m) => m.remove());
+    markersRef.current = [];
 
-    if (process.env.NEXT_PUBLIC_MAPTILER_KEY) {
-      styleUrl = `https://api.maptiler.com/maps/streets-v2/style.json?key=${process.env.NEXT_PUBLIC_MAPTILER_KEY}`;
+    if (!route) {
+      const routeSource = map.getSource('route-path') as maplibregl.GeoJSONSource | undefined;
+      if (routeSource) {
+        routeSource.setData({
+          type: 'Feature',
+          properties: {},
+          geometry: { type: 'LineString', coordinates: [] },
+        });
+      }
+      const geofenceSource = map.getSource('route-geofences') as maplibregl.GeoJSONSource | undefined;
+      if (geofenceSource) {
+        geofenceSource.setData({ type: 'FeatureCollection', features: [] });
+      }
+      return;
     }
 
-    const map = new maplibregl.Map({
-      container: mapContainerRef.current,
-      style: styleUrl,
-      center: [78.3908, 17.4485], // School coordinate: DPS Madhapur Campus Gate, Hyderabad
-      zoom: 12.5,
-    });
+    const isMorning = route.sessionType === 'MORNING';
+    const primaryColor = isMorning ? '#f59e0b' : '#6366f1';
 
-    map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right');
-
-    map.on('load', () => {
-      // 1. Add GeoJSON source for Geofences
-      map.addSource('route-geofences', {
-        type: 'geojson',
-        data: {
-          type: 'FeatureCollection',
-          features: [],
+    const coords: [number, number][] = (route.stops || []).map((s) => [s.longitude, s.latitude]);
+    const routeSource = map.getSource('route-path') as maplibregl.GeoJSONSource | undefined;
+    if (routeSource) {
+      routeSource.setData({
+        type: 'Feature',
+        properties: {},
+        geometry: {
+          type: 'LineString',
+          coordinates: coords,
         },
       });
+    }
 
+    if (map.getLayer('route-line')) {
+      map.setPaintProperty('route-line', 'line-color', primaryColor);
+    }
+
+    const geofenceFeatures = (route.stops || []).map((stop) => {
+      const circleCoords = createCirclePolygon(
+        [stop.longitude, stop.latitude],
+        stop.geofenceRadiusMeters
+      );
+      return {
+        type: 'Feature' as const,
+        properties: { name: stop.name, radius: stop.geofenceRadiusMeters },
+        geometry: {
+          type: 'Polygon' as const,
+          coordinates: [circleCoords],
+        },
+      };
+    });
+
+    const geofenceSource = map.getSource('route-geofences') as maplibregl.GeoJSONSource | undefined;
+    if (geofenceSource) {
+      geofenceSource.setData({
+        type: 'FeatureCollection',
+        features: geofenceFeatures,
+      });
+    }
+
+    (route.stops || []).forEach((stop) => {
+      const el = document.createElement('div');
+      el.className = 'route-stop-marker';
+      el.style.width = '30px';
+      el.style.height = '30px';
+      el.style.borderRadius = '50%';
+      el.style.backgroundColor = primaryColor;
+      el.style.border = '2.5px solid #ffffff';
+      el.style.boxShadow = '0 2px 8px rgba(0,0,0,0.35)';
+      el.style.display = 'flex';
+      el.style.alignItems = 'center';
+      el.style.justifyContent = 'center';
+      el.style.fontWeight = '800';
+      el.style.color = '#ffffff';
+      el.style.fontSize = '12px';
+      el.style.cursor = 'grab';
+      el.title = `Stop ${stop.sequenceIndex}: ${stop.name} (Drag to adjust coordinates)`;
+      el.innerText = `${stop.sequenceIndex}`;
+
+      const marker = new maplibregl.Marker({ element: el, draggable: true })
+        .setLngLat([stop.longitude, stop.latitude])
+        .addTo(map);
+
+      marker.on('dragend', () => {
+        const lngLat = marker.getLngLat();
+        handleUpdateStopCoordinates(
+          stop.id,
+          Number(lngLat.lat.toFixed(6)),
+          Number(lngLat.lng.toFixed(6))
+        );
+      });
+
+      markersRef.current.push(marker);
+    });
+
+    if (coords.length > 0) {
+      const bounds = new maplibregl.LngLatBounds();
+      coords.forEach((coord) => bounds.extend(coord));
+      map.fitBounds(bounds, { padding: 50, maxZoom: 14.5 });
+    }
+  };
+  updateMapLayersRef.current = updateMapLayers;
+
+  const installCorridorOverlayLayers = (map: maplibregl.Map) => {
+    if (!map.getSource('route-geofences')) {
+      map.addSource('route-geofences', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
+    }
+    if (!map.getLayer('geofence-fills')) {
       map.addLayer({
         id: 'geofence-fills',
         type: 'fill',
         source: 'route-geofences',
-        paint: {
-          'fill-color': '#0284c7',
-          'fill-opacity': 0.15,
-        },
+        paint: { 'fill-color': '#0284c7', 'fill-opacity': 0.16 },
       });
-
+    }
+    if (!map.getLayer('geofence-lines')) {
       map.addLayer({
         id: 'geofence-lines',
         type: 'line',
         source: 'route-geofences',
-        paint: {
-          'line-color': '#0284c7',
-          'line-width': 1.5,
-          'line-dasharray': [2, 2],
-        },
+        paint: { 'line-color': '#0284c7', 'line-width': 1.5, 'line-dasharray': [2, 2] },
       });
-
-      // 2. Add GeoJSON source for Route Line
+    }
+    if (!map.getSource('route-path')) {
       map.addSource('route-path', {
         type: 'geojson',
         data: {
           type: 'Feature',
           properties: {},
-          geometry: {
-            type: 'LineString',
-            coordinates: [],
-          },
+          geometry: { type: 'LineString', coordinates: [] },
         },
       });
-
+    }
+    if (!map.getLayer('route-line-halo')) {
       map.addLayer({
         id: 'route-line-halo',
         type: 'line',
         source: 'route-path',
-        layout: {
-          'line-cap': 'round',
-          'line-join': 'round',
-        },
-        paint: {
-          'line-color': '#ffffff',
-          'line-width': 7,
-          'line-opacity': 0.8,
-        },
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#ffffff', 'line-width': 7, 'line-opacity': 0.85 },
       });
-
+    }
+    if (!map.getLayer('route-line')) {
       map.addLayer({
         id: 'route-line',
         type: 'line',
         source: 'route-path',
-        layout: {
-          'line-cap': 'round',
-          'line-join': 'round',
-        },
-        paint: {
-          'line-color': '#f59e0b',
-          'line-width': 4.5,
-        },
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#f59e0b', 'line-width': 4.5 },
       });
+    }
+  };
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleOffline = () => {
+      setBasemapStatus((prev) => (prev === 'WEBGL_FALLBACK' ? prev : 'OFFLINE'));
+    };
+    const handleOnline = () => {
+      setBasemapStatus((prev) =>
+        prev === 'OFFLINE' ? 'TILES_UNAVAILABLE' : prev
+      );
+    };
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
+    return () => {
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!mapContainerRef.current || viewMode === 'SCHEMATIC') return;
+    if (mapRef.current) {
+      mapRef.current.remove();
+      mapRef.current = null;
+    }
+
+    tileErrorCountRef.current = 0;
+    const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
+    setBasemapStatus(isOnline ? 'LOADING' : 'OFFLINE');
+
+    const workerUrl = process.env.NEXT_PUBLIC_MAPLIBRE_WORKER_URL || '/maplibre-gl-worker.mjs';
+    maplibregl.setWorkerUrl(workerUrl);
+
+    const styleSpec: string | maplibregl.StyleSpecification = process.env.NEXT_PUBLIC_MAPTILER_KEY
+      ? `https://api.maptiler.com/maps/streets-v2/style.json?key=${process.env.NEXT_PUBLIC_MAPTILER_KEY}`
+      : process.env.NEXT_PUBLIC_MAPLIBRE_STYLE_URL
+        ? process.env.NEXT_PUBLIC_MAPLIBRE_STYLE_URL
+        : buildResilientBasemapStyle(isOnline);
+
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
+        container: mapContainerRef.current,
+        style: styleSpec,
+        center: [78.3908, 17.4485],
+        zoom: 12.5,
+      });
+    } catch (err) {
+      console.warn('[RoutesPage] WebGL map initialization unavailable, engaging SVG schematic corridor:', err);
+      setBasemapStatus('WEBGL_FALLBACK');
+      setViewMode('SCHEMATIC');
+      return;
+    }
+
+    map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right');
+
+    map.on('load', () => {
+      installCorridorOverlayLayers(map);
       mapRef.current = map;
-      updateMapLayers(activeRoute);
+      setBasemapStatus((prev) =>
+        prev === 'OFFLINE' || prev === 'TILES_UNAVAILABLE'
+          ? prev
+          : isOnline
+            ? 'STREET_TILES'
+            : 'OFFLINE'
+      );
+      updateMapLayersRef.current(activeRouteRef.current);
     });
 
-    // Map click listener: capture coordinates to form and drop interactive click marker
+    map.on('error', (evt: any) => {
+      const offlineNow = typeof navigator !== 'undefined' && !navigator.onLine;
+      tileErrorCountRef.current += 1;
+      if (offlineNow || tileErrorCountRef.current >= 2) {
+        setBasemapStatus(offlineNow ? 'OFFLINE' : 'TILES_UNAVAILABLE');
+        try {
+          if (map.getLayer('osm-streets-layer')) {
+            map.removeLayer('osm-streets-layer');
+          }
+          if (!mapRef.current && map.isStyleLoaded()) {
+            installCorridorOverlayLayers(map);
+            mapRef.current = map;
+            updateMapLayersRef.current(activeRouteRef.current);
+          }
+        } catch {
+          // Safe guard if remote style itself failed to parse; switch to local schematic style
+          try {
+            map.setStyle(buildResilientBasemapStyle(false));
+            map.once('styledata', () => {
+              installCorridorOverlayLayers(map);
+              mapRef.current = map;
+              updateMapLayersRef.current(activeRouteRef.current);
+            });
+          } catch {
+            setBasemapStatus('WEBGL_FALLBACK');
+            setViewMode('SCHEMATIC');
+          }
+        }
+      } else if (evt?.error) {
+        console.warn('[RoutesPage] Basemap tile warning:', evt.error?.message || evt.error);
+      }
+    });
+
     map.on('click', (e: any) => {
       const lat = Number(e.lngLat.lat.toFixed(6));
       const lng = Number(e.lngLat.lng.toFixed(6));
@@ -312,119 +460,39 @@ export default function RoutesPage() {
       }
     });
 
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && mapContainerRef.current) {
+      resizeObserver = new ResizeObserver(() => {
+        try {
+          map.resize();
+        } catch {
+          // Ignore resize after unmount
+        }
+      });
+      resizeObserver.observe(mapContainerRef.current);
+    }
+
     return () => {
+      resizeObserver?.disconnect();
+      markersRef.current.forEach((m) => m.remove());
+      markersRef.current = [];
+      clickMarkerRef.current = null;
       map.remove();
       mapRef.current = null;
     };
-  }, []);
-
-  // Sync Map Markers & GeoJSON Layers whenever activeRoute changes
-  const updateMapLayers = (route: RouteItem) => {
-    const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
-
-    // Clear old stop markers
-    markersRef.current.forEach((m) => m.remove());
-    markersRef.current = [];
-
-    const isMorning = route.sessionType === 'MORNING';
-    const primaryColor = isMorning ? '#f59e0b' : '#6366f1';
-
-    // 1. Update Route Path GeoJSON Line
-    const coords: [number, number][] = route.stops.map((s) => [s.longitude, s.latitude]);
-    const routeSource = map.getSource('route-path') as maplibregl.GeoJSONSource | undefined;
-    if (routeSource) {
-      routeSource.setData({
-        type: 'Feature',
-        properties: {},
-        geometry: {
-          type: 'LineString',
-          coordinates: coords,
-        },
-      });
-    }
-
-    // Update line color based on session
-    if (map.getLayer('route-line')) {
-      map.setPaintProperty('route-line', 'line-color', primaryColor);
-    }
-
-    // 2. Update Geofences GeoJSON Polygons
-    const geofenceFeatures = route.stops.map((stop) => {
-      const circleCoords = createCirclePolygon([stop.longitude, stop.latitude], stop.geofenceRadiusMeters);
-      return {
-        type: 'Feature' as const,
-        properties: { name: stop.name, radius: stop.geofenceRadiusMeters },
-        geometry: {
-          type: 'Polygon' as const,
-          coordinates: [circleCoords],
-        },
-      };
-    });
-
-    const geofenceSource = map.getSource('route-geofences') as maplibregl.GeoJSONSource | undefined;
-    if (geofenceSource) {
-      geofenceSource.setData({
-        type: 'FeatureCollection',
-        features: geofenceFeatures,
-      });
-    }
-
-    // 3. Add Draggable MapLibre Markers for each stop
-    route.stops.forEach((stop) => {
-      const el = document.createElement('div');
-      el.className = 'route-stop-marker';
-      el.style.width = '30px';
-      el.style.height = '30px';
-      el.style.borderRadius = '50%';
-      el.style.backgroundColor = primaryColor;
-      el.style.border = '2.5px solid #ffffff';
-      el.style.boxShadow = '0 2px 8px rgba(0,0,0,0.35)';
-      el.style.display = 'flex';
-      el.style.alignItems = 'center';
-      el.style.justifyContent = 'center';
-      el.style.fontWeight = '800';
-      el.style.color = '#ffffff';
-      el.style.fontSize = '12px';
-      el.style.cursor = 'grab';
-      el.title = `Stop ${stop.sequenceIndex}: ${stop.name} (Drag to adjust coordinates)`;
-      el.innerText = `${stop.sequenceIndex}`;
-
-      const marker = new maplibregl.Marker({ element: el, draggable: true })
-        .setLngLat([stop.longitude, stop.latitude])
-        .addTo(map);
-
-      // Handle drag end -> persist new coordinates to state
-      marker.on('dragend', () => {
-        const lngLat = marker.getLngLat();
-        handleUpdateStopCoordinates(
-          stop.id,
-          Number(lngLat.lat.toFixed(6)),
-          Number(lngLat.lng.toFixed(6))
-        );
-      });
-
-      markersRef.current.push(marker);
-    });
-
-    // Auto-fit bounds if we have stops
-    if (coords.length > 0) {
-      const bounds = new maplibregl.LngLatBounds();
-      coords.forEach((coord) => bounds.extend(coord));
-      map.fitBounds(bounds, { padding: 50, maxZoom: 14.5 });
-    }
-  };
+  }, [viewMode, tileRetryNonce]);
 
   useEffect(() => {
-    if (activeRoute) {
-      updateMapLayers(activeRoute);
-    }
+    updateMapLayersRef.current(activeRoute);
   }, [activeRoute]);
 
   const handleUpdateStopCoordinates = (stopId: string, newLat: number, newLng: number) => {
+    const targetId = activeRouteRef.current?.id;
+    if (!targetId) return;
+
     setRoutes((prevRoutes) => {
       const updated = prevRoutes.map((r) => {
-        if (r.id === activeRoute.id) {
+        if (r.id === targetId) {
           const updatedStops = r.stops.map((s) =>
             s.id === stopId ? { ...s, latitude: newLat, longitude: newLng } : s
           );
@@ -432,37 +500,31 @@ export default function RoutesPage() {
         }
         return r;
       });
-      localStorage.setItem('schoolride_saved_routes', JSON.stringify(updated));
+      RouteService.persistRoutes(updated);
       return updated;
     });
   };
 
   const handleAddStop = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!stopName) return;
+    if (!stopName || !activeRoute) return;
 
     const newStop: RouteStopItem = {
       id: `st-${Date.now()}`,
       name: stopName.trim(),
-      latitude: parseFloat(stopLat),
-      longitude: parseFloat(stopLng),
+      latitude: parseFloat(stopLat) || 17.4485,
+      longitude: parseFloat(stopLng) || 78.3908,
       geofenceRadiusMeters: stopRadius,
       plannedArrivalTime: stopTime,
       sequenceIndex: activeRoute.stops.length + 1,
     };
 
-    const updatedRoutes = routes.map((r) => {
-      if (r.id === activeRoute.id) {
-        return {
-          ...r,
-          stops: [...r.stops, newStop],
-        };
-      }
-      return r;
-    });
+    const updatedRoutes = routes.map((r) =>
+      r.id === activeRoute.id ? { ...r, stops: [...r.stops, newStop] } : r
+    );
 
     setRoutes(updatedRoutes);
-    localStorage.setItem('schoolride_saved_routes', JSON.stringify(updatedRoutes));
+    RouteService.persistRoutes(updatedRoutes);
     setStopName('');
 
     if (clickMarkerRef.current) {
@@ -472,6 +534,7 @@ export default function RoutesPage() {
   };
 
   const handleMoveStop = (index: number, direction: 'UP' | 'DOWN') => {
+    if (!activeRoute) return;
     const stops = [...activeRoute.stops];
     const targetIndex = direction === 'UP' ? index - 1 : index + 1;
     if (targetIndex < 0 || targetIndex >= stops.length) return;
@@ -479,35 +542,28 @@ export default function RoutesPage() {
     const temp = stops[index];
     stops[index] = stops[targetIndex];
     stops[targetIndex] = temp;
-
-    // Resequence 1..N
     stops.forEach((s, idx) => {
       s.sequenceIndex = idx + 1;
     });
 
-    const updatedRoutes = routes.map((r) => {
-      if (r.id === activeRoute.id) {
-        return { ...r, stops };
-      }
-      return r;
-    });
+    const updatedRoutes = routes.map((r) =>
+      r.id === activeRoute.id ? { ...r, stops } : r
+    );
     setRoutes(updatedRoutes);
-    localStorage.setItem('schoolride_saved_routes', JSON.stringify(updatedRoutes));
+    RouteService.persistRoutes(updatedRoutes);
   };
 
   const handleDeleteStop = (stopId: string) => {
+    if (!activeRoute) return;
     const stops = activeRoute.stops
       .filter((s) => s.id !== stopId)
       .map((s, idx) => ({ ...s, sequenceIndex: idx + 1 }));
 
-    const updatedRoutes = routes.map((r) => {
-      if (r.id === activeRoute.id) {
-        return { ...r, stops };
-      }
-      return r;
-    });
+    const updatedRoutes = routes.map((r) =>
+      r.id === activeRoute.id ? { ...r, stops } : r
+    );
     setRoutes(updatedRoutes);
-    localStorage.setItem('schoolride_saved_routes', JSON.stringify(updatedRoutes));
+    RouteService.persistRoutes(updatedRoutes);
   };
 
   const handleFlyToStop = (stop: RouteStopItem) => {
@@ -521,108 +577,133 @@ export default function RoutesPage() {
   };
 
   const handleSaveRouteGeometry = async () => {
-    // 1. Save to local storage for instant browser reload preservation
-    localStorage.setItem('schoolride_saved_routes', JSON.stringify(routes));
-
-    // 2. Persist route geometry to Supabase database
+    if (!activeRoute) return;
     try {
-      const routeType = activeRoute.sessionType === 'AFTERNOON' ? 'AFTERNOON_DROP' : 'MORNING_PICKUP';
-      
-      // Upsert route row
-      await supabase.from('routes').upsert({
-        id: activeRoute.id.startsWith('r-') ? undefined : activeRoute.id,
-        name: activeRoute.name,
-        route_type: routeType,
-        total_distance_km: 14.5,
-        estimated_duration_minutes: 45,
-        is_active: true,
+      await RouteService.saveRouteStops(activeRoute.id, activeRoute.stops);
+      RouteService.persistRoutes(routes);
+      setToast({
+        type: 'success',
+        message: `Saved ${activeRoute.stops.length} stops and vector geometry for ${activeRoute.name}.`,
       });
-    } catch (err) {
-      console.warn('[Routes] Supabase database persistence notice:', err);
+    } catch (err: any) {
+      setToast({ type: 'error', message: err.message || 'Failed to save route geometry.' });
     }
-
-    setSaveStatus(`Saved ${activeRoute.stops.length} stops and vector corridor geometry at ${new Date().toLocaleTimeString('en-IN')}. Persisted across page reloads.`);
-    setTimeout(() => {
-      setSaveStatus(null);
-    }, 4500);
   };
 
-  const handleCreateRoute = (e: React.FormEvent) => {
+  const handleCreateRoute = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newRouteName) return;
 
-    const newRoute: RouteItem = {
-      id: `r-${Date.now()}`,
-      name: newRouteName.trim(),
-      sessionType: newSessionType,
-      assignedVehicle: `${newVehicle} (Bus)`,
-      assignedDriver: `${newDriver} (+919877770002)`,
-      stops: [
-        {
-          id: `st-${Date.now()}-1`,
-          name: newSessionType === 'MORNING' ? 'First Pickup Point' : 'School Campus Gate 1',
-          latitude: 17.4325,
-          longitude: 78.4071,
-          geofenceRadiusMeters: 100,
-          plannedArrivalTime: newSessionType === 'MORNING' ? '07:15' : '15:15',
-          sequenceIndex: 1,
-        },
-        {
-          id: `st-${Date.now()}-2`,
-          name: newSessionType === 'MORNING' ? 'School Campus Gate 2' : 'Final Drop Point',
-          latitude: 17.4485,
-          longitude: 78.3908,
-          geofenceRadiusMeters: 150,
-          plannedArrivalTime: newSessionType === 'MORNING' ? '08:00' : '16:00',
-          sequenceIndex: 2,
-        },
-      ],
-    };
+    try {
+      const created = await RouteService.createRoute({
+        name: newRouteName.trim(),
+        sessionType: newSessionType,
+        assignedVehicle: newVehicle || 'Unassigned Vehicle',
+        assignedDriver: newDriver || 'Unassigned Driver',
+      });
 
-    const updated = [...routes, newRoute];
-    setRoutes(updated);
-    localStorage.setItem('schoolride_saved_routes', JSON.stringify(updated));
-    setSelectedRouteId(newRoute.id);
-    setIsAddRouteModalOpen(false);
-    setNewRouteName('');
+      const updated = [created, ...routes.filter((r) => r.id !== created.id)];
+      setRoutes(updated);
+      setSelectedRouteId(created.id);
+      setIsAddRouteModalOpen(false);
+      setNewRouteName('');
+      setToast({ type: 'success', message: `Initialized route corridor "${created.name}".` });
+    } catch (err: any) {
+      setToast({ type: 'error', message: err.message || 'Failed to create route.' });
+    }
+  };
+
+  const handleSaveRouteMeta = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingRouteMeta) return;
+    await RouteService.updateRoute(editingRouteMeta);
+    setRoutes((prev) => prev.map((r) => (r.id === editingRouteMeta.id ? editingRouteMeta : r)));
+    setToast({ type: 'success', message: `Updated route "${editingRouteMeta.name}".` });
+    setEditingRouteMeta(null);
+  };
+
+  const handleCreateReversedCorridor = async () => {
+    if (!activeRoute) return;
+    const mirrored = await RouteService.createReversedCorridor(activeRoute);
+    setRoutes((prev) => [mirrored, ...prev.filter((r) => r.id !== mirrored.id)]);
+    setSelectedRouteId(mirrored.id);
+    setToast({
+      type: 'success',
+      message: `Generated reversed ${mirrored.sessionType} corridor "${mirrored.name}" with ${mirrored.stops.length} stops.`,
+    });
+  };
+
+  const handleDeleteRoute = async (route: RouteItem) => {
+    await RouteService.deleteRoute(route.id);
+    const remaining = routes.filter((r) => r.id !== route.id);
+    setRoutes(remaining);
+    setSelectedRouteId(remaining[0]?.id || '');
+    setToast({ type: 'info', message: `Deleted route "${route.name}".` });
+  };
+
+  const handleExportRoutesCsv = () => {
+    const rows = routes.flatMap((r, rIdx) =>
+      r.stops.map((st) => ({
+        route_code: `RT-${String(rIdx + 1).padStart(2, '0')}`,
+        route_name: r.name,
+        session_type: r.sessionType,
+        stop_sequence: String(st.sequenceIndex),
+        stop_name: st.name,
+        scheduled_pickup_time: st.plannedArrivalTime,
+        latitude: String(st.latitude),
+        longitude: String(st.longitude),
+        geofence_radius_meters: String(st.geofenceRadiusMeters),
+      }))
+    );
+    triggerCsvDownload(`routes_and_stops_${new Date().toISOString().slice(0, 10)}.csv`, buildCsvString('routes', rows));
   };
 
   return (
     <div className="space-y-6">
       <Header
         title="Route Builder & Stop Management"
-        subtitle="MapLibre GL vector GIS editor with draggable markers, circular geofence corridors and asymmetric morning/afternoon schedules"
+        subtitle="MapLibre GL vector GIS editor with draggable markers, geofence corridors, and morning/afternoon shifts"
         actions={
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center flex-wrap gap-2">
             <button
-              onClick={handleSaveRouteGeometry}
-              className="flex items-center space-x-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold transition shadow-sm"
+              type="button"
+              onClick={handleExportRoutesCsv}
+              disabled={routes.length === 0}
+              className="flex items-center space-x-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-semibold transition disabled:opacity-40"
             >
-              <Save className="w-3.5 h-3.5" />
-              <span>Save Route Geometry</span>
+              <Download className="w-3.5 h-3.5" />
+              <span>Export CSV</span>
             </button>
             <button
+              type="button"
+              onClick={handleSaveRouteGeometry}
+              disabled={!activeRoute}
+              className="flex items-center space-x-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold transition shadow-sm disabled:opacity-40"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>Save Geometry</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setIsAddRouteModalOpen(true)}
               className="flex items-center space-x-1.5 px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg text-xs font-bold transition shadow-sm"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Create Route Corridor</span>
+              <span>Create Route</span>
             </button>
           </div>
         }
       />
 
-      {saveStatus && (
-        <div className="mx-6 p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs flex items-center space-x-2 animate-in fade-in">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span className="font-medium">{saveStatus}</span>
-        </div>
-      )}
+      <div className="px-6">
+        <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
+      </div>
 
-      {/* Morning / Afternoon Shift Filter Tabs */}
-      <div className="px-6 flex items-center justify-between">
+      {/* Shift Filter Tabs */}
+      <div className="px-6 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center space-x-1 bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs">
           <button
+            type="button"
             onClick={() => setSessionFilter('ALL')}
             className={`px-3 py-1.5 rounded-lg font-bold transition ${
               sessionFilter === 'ALL'
@@ -633,6 +714,7 @@ export default function RoutesPage() {
             All Shifts ({routes.length})
           </button>
           <button
+            type="button"
             onClick={() => setSessionFilter('MORNING')}
             className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg font-bold transition ${
               sessionFilter === 'MORNING'
@@ -641,9 +723,10 @@ export default function RoutesPage() {
             }`}
           >
             <Sun className="w-3.5 h-3.5" />
-            <span>Morning Shifts ({routes.filter((r) => r.sessionType === 'MORNING').length})</span>
+            <span>Morning ({routes.filter((r) => r.sessionType === 'MORNING').length})</span>
           </button>
           <button
+            type="button"
             onClick={() => setSessionFilter('AFTERNOON')}
             className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg font-bold transition ${
               sessionFilter === 'AFTERNOON'
@@ -652,275 +735,596 @@ export default function RoutesPage() {
             }`}
           >
             <Sunset className="w-3.5 h-3.5" />
-            <span>Afternoon Shifts ({routes.filter((r) => r.sessionType === 'AFTERNOON').length})</span>
+            <span>Afternoon ({routes.filter((r) => r.sessionType === 'AFTERNOON').length})</span>
           </button>
         </div>
 
         <div className="text-xs text-slate-500 font-mono">
-          Click map to pin coordinate &bull; Drag stop markers to update location &bull; Changes persist
+          Click map to pin coordinate &bull; Drag stop markers to update location
         </div>
       </div>
 
-      <div className="p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left 5 Cols: Route Selector & Stops Editor */}
+      <div className="px-6 pb-8 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Left 5 Cols */}
         <div className="lg:col-span-5 space-y-4">
-          {/* Route Selector Card */}
-          <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-              Select Active Route Corridor
-            </label>
-            <select
-              value={selectedRouteId}
-              onChange={(e) => setSelectedRouteId(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
-            >
-              {filteredRoutes.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.sessionType === 'MORNING' ? '🌅 [Morning] ' : '🌇 [Afternoon] '} {r.name}
-                </option>
-              ))}
-            </select>
-
-            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs space-y-1.5">
-              <div className="flex items-center space-x-2 text-slate-700">
-                <Bus className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                <span className="font-semibold">Vehicle:</span>
-                <span className="truncate">{activeRoute.assignedVehicle}</span>
+          {!activeRoute ? (
+            <div className="bg-white p-8 rounded-xl border border-slate-200 shadow-sm text-center">
+              <div className="w-12 h-12 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mx-auto mb-3">
+                <MapPin className="w-6 h-6" />
               </div>
-              <div className="flex items-center space-x-2 text-slate-700">
-                <User className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                <span className="font-semibold">Driver:</span>
-                <span className="truncate">{activeRoute.assignedDriver}</span>
-              </div>
-              <div className="flex items-center space-x-2 text-slate-700">
-                {activeRoute.sessionType === 'MORNING' ? (
-                  <Sun className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                ) : (
-                  <Sunset className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-                )}
-                <span className="font-semibold">Shift:</span>
-                <span className="font-bold text-slate-900">{activeRoute.sessionType}</span>
-              </div>
+              <h3 className="text-sm font-bold text-slate-900">No Routes Configured</h3>
+              <p className="text-xs text-slate-500 mt-1 max-w-xs mx-auto">
+                Create independent morning pickup and afternoon drop transit lines with geofenced stops.
+              </p>
+              <button
+                type="button"
+                onClick={() => setIsAddRouteModalOpen(true)}
+                className="mt-4 px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-lg transition shadow-sm inline-flex items-center gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Create First Route</span>
+              </button>
             </div>
-          </div>
+          ) : (
+            <>
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                    Active Route Corridor
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleCreateReversedCorridor}
+                      title="Generate reversed Morning/Afternoon mirror route"
+                      className="px-2 py-1 rounded-md bg-slate-100 hover:bg-amber-100 text-slate-700 hover:text-amber-900 text-[11px] font-semibold inline-flex items-center gap-1"
+                    >
+                      <ArrowLeftRight className="w-3 h-3" />
+                      <span>Mirror Shift</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditingRouteMeta({ ...activeRoute })}
+                      title="Edit Route Metadata"
+                      className="p-1.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600"
+                    >
+                      <Edit2 className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteRoute(activeRoute)}
+                      title="Delete Route"
+                      className="p-1.5 rounded-md bg-slate-100 hover:bg-rose-100 text-slate-500 hover:text-rose-700"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
 
-          {/* Stops List */}
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-            <div className="p-3.5 border-b border-slate-200 flex items-center justify-between">
-              <div className="flex items-center space-x-2">
-                <Navigation className="w-4 h-4 text-amber-500" />
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
-                  Sequenced Stops ({activeRoute.stops.length})
-                </h3>
+                <select
+                  value={activeRoute.id}
+                  onChange={(e) => setSelectedRouteId(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-bold text-slate-900"
+                >
+                  {filteredRoutes.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      [{r.sessionType === 'MORNING' ? 'Morning' : 'Afternoon'}] {r.name}
+                    </option>
+                  ))}
+                </select>
+
+                <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs space-y-1.5">
+                  <div className="flex items-center space-x-2 text-slate-700">
+                    <Bus className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                    <span className="font-semibold">Vehicle:</span>
+                    <span className="truncate font-mono">{activeRoute.assignedVehicle}</span>
+                  </div>
+                  <div className="flex items-center space-x-2 text-slate-700">
+                    <User className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                    <span className="font-semibold">Driver:</span>
+                    <span className="truncate">{activeRoute.assignedDriver}</span>
+                  </div>
+                  <div className="flex items-center space-x-2 text-slate-700">
+                    {activeRoute.sessionType === 'MORNING' ? (
+                      <Sun className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                    ) : (
+                      <Sunset className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                    )}
+                    <span className="font-semibold">Shift:</span>
+                    <span className="font-bold text-slate-900">{activeRoute.sessionType}</span>
+                  </div>
+                </div>
               </div>
-              <span className="text-[11px] text-slate-400 font-medium">Draggable Markers</span>
-            </div>
 
-            <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
-              {activeRoute.stops.map((stop, index) => (
-                <div key={stop.id} className="p-3 hover:bg-slate-50/80 transition flex items-center justify-between text-xs">
-                  <div className="flex items-center space-x-2.5 min-w-0">
-                    <span className="w-5 h-5 rounded-full bg-amber-500 text-slate-950 font-black text-[10px] flex items-center justify-center shrink-0 shadow-sm">
-                      {stop.sequenceIndex}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="font-bold text-slate-900 truncate">{stop.name}</p>
-                      <div className="text-[10px] text-slate-500 font-mono flex items-center space-x-1.5 flex-wrap">
-                        <span>ETA: {stop.plannedArrivalTime}</span>
-                        <span>&bull;</span>
-                        <span>{stop.geofenceRadiusMeters}m geofence</span>
-                        <span>&bull;</span>
-                        <span className="text-slate-400">({stop.latitude.toFixed(4)}, {stop.longitude.toFixed(4)})</span>
+              {/* Stops List */}
+              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="p-3.5 border-b border-slate-200 flex items-center justify-between">
+                  <div className="flex items-center space-x-2">
+                    <Navigation className="w-4 h-4 text-amber-500" />
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
+                      Sequenced Stops ({activeRoute.stops.length})
+                    </h3>
+                  </div>
+                  <span className="text-[11px] text-slate-400 font-medium">
+                    Draggable Markers
+                  </span>
+                </div>
+
+                <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
+                  {activeRoute.stops.map((stop, index) => (
+                    <div
+                      key={stop.id}
+                      className="p-3 hover:bg-slate-50/80 transition flex items-center justify-between text-xs"
+                    >
+                      <div className="flex items-center space-x-2.5 min-w-0">
+                        <span className="w-5 h-5 rounded-full bg-amber-500 text-slate-950 font-black text-[10px] flex items-center justify-center shrink-0 shadow-sm">
+                          {stop.sequenceIndex}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="font-bold text-slate-900 truncate">{stop.name}</p>
+                          <div className="text-[10px] text-slate-500 font-mono flex items-center space-x-1.5 flex-wrap">
+                            <span>ETA: {stop.plannedArrivalTime}</span>
+                            <span>&bull;</span>
+                            <span>{stop.geofenceRadiusMeters}m geofence</span>
+                            <span>&bull;</span>
+                            <span className="text-slate-400">
+                              ({stop.latitude.toFixed(4)}, {stop.longitude.toFixed(4)})
+                            </span>
+                          </div>
+                        </div>
                       </div>
+
+                      <div className="flex items-center space-x-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleFlyToStop(stop)}
+                          title="Focus on Map"
+                          className="p-1 hover:bg-slate-200 text-slate-500 rounded"
+                        >
+                          <Crosshair className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingStop(stop)}
+                          title="Edit Coordinates"
+                          className="p-1 hover:bg-slate-200 text-slate-500 rounded"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleMoveStop(index, 'UP')}
+                          disabled={index === 0}
+                          title="Move Up"
+                          className="p-1 hover:bg-slate-200 text-slate-500 disabled:opacity-30 rounded"
+                        >
+                          <ChevronUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleMoveStop(index, 'DOWN')}
+                          disabled={index === activeRoute.stops.length - 1}
+                          title="Move Down"
+                          className="p-1 hover:bg-slate-200 text-slate-500 disabled:opacity-30 rounded"
+                        >
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteStop(stop.id)}
+                          title="Delete Stop"
+                          className="p-1 hover:bg-rose-100 text-slate-400 hover:text-rose-600 rounded"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Quick Add Stop Form */}
+                <form
+                  onSubmit={handleAddStop}
+                  className="p-3 border-t border-slate-200 bg-slate-50/70 space-y-2 text-xs"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-slate-700 block">
+                      Pin New Stop to Route
+                    </span>
+                    <span className="text-[10px] text-slate-400 font-mono">
+                      ({stopLat}, {stopLng})
+                    </span>
+                  </div>
+                  <input
+                    type="text"
+                    required
+                    value={stopName}
+                    onChange={(e) => setStopName(e.target.value)}
+                    placeholder="Stop name (e.g. Apollo Cradle Road)"
+                    className="w-full bg-white border border-slate-200 rounded px-2.5 py-1.5"
+                  />
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[10px] text-slate-500 block">Planned ETA</label>
+                      <input
+                        type="time"
+                        required
+                        value={stopTime}
+                        onChange={(e) => setStopTime(e.target.value)}
+                        className="w-full bg-white border border-slate-200 rounded px-2 py-1 font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-slate-500 block">
+                        Geofence ({stopRadius}m)
+                      </label>
+                      <input
+                        type="range"
+                        min={50}
+                        max={300}
+                        step={25}
+                        value={stopRadius}
+                        onChange={(e) => setStopRadius(parseInt(e.target.value, 10))}
+                        className="w-full accent-amber-500"
+                      />
                     </div>
                   </div>
 
-                  <div className="flex items-center space-x-1 shrink-0">
-                    <button
-                      onClick={() => handleFlyToStop(stop)}
-                      title="Focus on Map"
-                      className="p-1 hover:bg-slate-200 text-slate-500 rounded"
-                    >
-                      <Crosshair className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => setEditingStop(stop)}
-                      title="Edit Coordinates"
-                      className="p-1 hover:bg-slate-200 text-slate-500 rounded"
-                    >
-                      <Edit2 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => handleMoveStop(index, 'UP')}
-                      disabled={index === 0}
-                      title="Move Up"
-                      className="p-1 hover:bg-slate-200 text-slate-500 disabled:opacity-30 rounded"
-                    >
-                      <ChevronUp className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => handleMoveStop(index, 'DOWN')}
-                      disabled={index === activeRoute.stops.length - 1}
-                      title="Move Down"
-                      className="p-1 hover:bg-slate-200 text-slate-500 disabled:opacity-30 rounded"
-                    >
-                      <ChevronDown className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => handleDeleteStop(stop.id)}
-                      title="Delete Stop"
-                      className="p-1 hover:bg-rose-100 text-slate-400 hover:text-rose-600 rounded"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[10px] text-slate-500 block">Latitude</label>
+                      <input
+                        type="number"
+                        step="0.000001"
+                        required
+                        value={stopLat}
+                        onChange={(e) => setStopLat(e.target.value)}
+                        className="w-full bg-white border border-slate-200 rounded px-2 py-1 font-mono text-[11px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-slate-500 block">Longitude</label>
+                      <input
+                        type="number"
+                        step="0.000001"
+                        required
+                        value={stopLng}
+                        onChange={(e) => setStopLng(e.target.value)}
+                        className="w-full bg-white border border-slate-200 rounded px-2 py-1 font-mono text-[11px]"
+                      />
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
 
-            {/* Quick Add Stop Form */}
-            <form onSubmit={handleAddStop} className="p-3 border-t border-slate-200 bg-slate-50/70 space-y-2 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-700 block">Pin New Stop to Route</span>
-                <span className="text-[10px] text-slate-400 font-mono">({stopLat}, {stopLng})</span>
+                  <button
+                    type="submit"
+                    className="w-full py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded transition shadow-sm"
+                  >
+                    Add Sequenced Stop
+                  </button>
+                </form>
               </div>
-              <input
-                type="text"
-                required
-                value={stopName}
-                onChange={(e) => setStopName(e.target.value)}
-                placeholder="Stop name (e.g. Apollo Cradle Road)"
-                className="w-full bg-white border border-slate-200 rounded px-2.5 py-1.5 focus:ring-1 focus:ring-amber-500 focus:outline-none"
-              />
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-[10px] text-slate-500 block">Planned ETA</label>
-                  <input
-                    type="time"
-                    required
-                    value={stopTime}
-                    onChange={(e) => setStopTime(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded px-2 py-1 font-mono focus:ring-1 focus:ring-amber-500 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] text-slate-500 block">Geofence Radius ({stopRadius}m)</label>
-                  <input
-                    type="range"
-                    min={50}
-                    max={300}
-                    step={25}
-                    value={stopRadius}
-                    onChange={(e) => setStopRadius(parseInt(e.target.value, 10))}
-                    className="w-full accent-amber-500"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-[10px] text-slate-500 block">Latitude</label>
-                  <input
-                    type="number"
-                    step="0.000001"
-                    required
-                    value={stopLat}
-                    onChange={(e) => setStopLat(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded px-2 py-1 font-mono text-[11px] focus:ring-1 focus:ring-amber-500 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] text-slate-500 block">Longitude</label>
-                  <input
-                    type="number"
-                    step="0.000001"
-                    required
-                    value={stopLng}
-                    onChange={(e) => setStopLng(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded px-2 py-1 font-mono text-[11px] focus:ring-1 focus:ring-amber-500 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                className="w-full py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded transition shadow-sm"
-              >
-                Add Sequenced Stop
-              </button>
-            </form>
-          </div>
+            </>
+          )}
         </div>
 
-        {/* Right 7 Cols: Real Interactive MapLibre GL Vector Map */}
-        <div className="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col h-[640px]">
-          <div className="p-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        {/* Right 7 Cols: Interactive MapLibre GL Canvas + Resilient Schematic Corridor Fallback */}
+        <div className="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col min-h-[500px] lg:h-[640px]">
+          <div className="p-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50">
             <div className="flex items-center space-x-2">
-              <MapPin className="w-4 h-4 text-amber-500" />
+              <MapPin className="w-4 h-4 text-amber-500 shrink-0" />
               <span className="text-xs font-bold text-slate-800">
-                Interactive MapLibre GL Vector Canvas & Geofence Corridor
+                Route GIS Canvas &amp; Geofence Corridor
               </span>
             </div>
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center flex-wrap gap-2">
               <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">
-                {activeRoute.sessionType} SHIFT
+                {activeRoute ? `${activeRoute.sessionType} SHIFT` : 'NO ROUTE'}
               </span>
-              <span className="text-[11px] font-mono text-slate-500">MapLibre Engine v6</span>
+              {basemapStatus !== 'WEBGL_FALLBACK' && (
+                <button
+                  type="button"
+                  onClick={() => setViewMode((m) => (m === 'MAP' ? 'SCHEMATIC' : 'MAP'))}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 min-h-[32px] rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-semibold text-slate-700 transition"
+                >
+                  <Layers className="w-3.5 h-3.5 text-slate-500" />
+                  <span>{viewMode === 'MAP' ? 'Schematic View' : 'Street Map View'}</span>
+                </button>
+              )}
             </div>
           </div>
 
-          {/* MapLibre DOM Container */}
-          <div className="flex-1 relative w-full h-full">
-            <div ref={mapContainerRef} className="absolute inset-0 w-full h-full" />
-
-            {/* Map Floating HUD Overlay */}
-            <div className="absolute top-3 left-3 z-10 bg-slate-900/85 backdrop-blur border border-slate-700/80 p-2.5 rounded-lg text-xs text-slate-200 shadow-xl space-y-1 max-w-xs">
-              <div className="flex items-center space-x-1.5 font-bold text-amber-400">
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>Geofence Buffers Active</span>
+          {/* Honest Tile / Network / WebGL Status Strip (BUG-033 Fix) */}
+          {(basemapStatus === 'TILES_UNAVAILABLE' ||
+            basemapStatus === 'OFFLINE' ||
+            basemapStatus === 'WEBGL_FALLBACK') && (
+            <div
+              role="status"
+              data-testid="basemap-fallback-banner"
+              className="px-3.5 py-2 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950"
+            >
+              <div className="flex items-center gap-2">
+                {basemapStatus === 'OFFLINE' ? (
+                  <WifiOff className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                ) : (
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                )}
+                <span className="font-semibold">
+                  {basemapStatus === 'OFFLINE'
+                    ? 'Network offline — showing local geofence corridor & stop coordinates (no live bus positions fabricated).'
+                    : basemapStatus === 'WEBGL_FALLBACK'
+                      ? 'WebGL canvas unavailable — showing interactive schematic route corridor & sequenced stops.'
+                      : 'External street tiles unavailable — showing local schematic geofence corridor.'}
+                </span>
               </div>
-              <p className="text-[11px] text-slate-300">
-                {activeRoute.stops.length} stops mapped. Centered at DPS Madhapur. Drag markers to fine-tune coords.
-              </p>
-              {process.env.NEXT_PUBLIC_MAPTILER_KEY ? (
-                <span className="text-[10px] text-emerald-400 font-mono block">
-                  MapTiler Vector Streets Active
-                </span>
-              ) : (
-                <span className="text-[10px] text-amber-300 font-mono block">
-                  Vector Basemap Active (Set NEXT_PUBLIC_MAPTILER_KEY for MapTiler Streets)
-                </span>
+              {basemapStatus !== 'WEBGL_FALLBACK' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setViewMode('MAP');
+                    setTileRetryNonce((n) => n + 1);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] transition"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  <span>Retry Street Tiles</span>
+                </button>
               )}
             </div>
+          )}
 
-            {/* Map Bottom Legend */}
-            <div className="absolute bottom-3 left-3 z-10 bg-white/90 backdrop-blur border border-slate-200 px-3 py-1.5 rounded-lg text-[11px] text-slate-700 shadow flex items-center space-x-3">
+          <div className="flex-1 relative w-full h-full bg-slate-100">
+            {viewMode === 'MAP' ? (
+              <>
+                {/* Subtle Coordinate Grid Backdrop visible when street tiles are loading or unavailable */}
+                {(basemapStatus === 'LOADING' ||
+                  basemapStatus === 'TILES_UNAVAILABLE' ||
+                  basemapStatus === 'OFFLINE') && (
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 pointer-events-none z-0 opacity-60"
+                    style={{
+                      backgroundImage:
+                        'linear-gradient(to right, rgba(148,163,184,0.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.22) 1px, transparent 1px)',
+                      backgroundSize: '36px 36px',
+                    }}
+                  />
+                )}
+
+                <div ref={mapContainerRef} className="absolute inset-0 w-full h-full" />
+
+                <div className="absolute top-3 left-3 z-10 bg-slate-900/88 backdrop-blur border border-slate-700/80 p-2.5 rounded-lg text-xs text-slate-200 shadow-xl space-y-1 max-w-xs">
+                  <div className="flex items-center space-x-1.5 font-bold text-amber-400">
+                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                    <span>Geofence Buffers Active</span>
+                  </div>
+                  <p className="text-[11px] text-slate-300">
+                    {activeRoute
+                      ? `${activeRoute.stops.length} stops mapped (${activeRoute.assignedVehicle || 'Unassigned Bus'}). Drag markers to fine-tune coords.`
+                      : 'Create a route to add sequenced stops.'}
+                  </p>
+                  <span
+                    data-testid="basemap-engine-status"
+                    className={`text-[10px] font-mono block ${
+                      basemapStatus === 'STREET_TILES'
+                        ? 'text-emerald-400'
+                        : basemapStatus === 'LOADING'
+                          ? 'text-sky-300'
+                          : 'text-amber-300'
+                    }`}
+                  >
+                    {basemapStatus === 'LOADING'
+                      ? 'Loading Street Tiles...'
+                      : basemapStatus === 'STREET_TILES'
+                        ? process.env.NEXT_PUBLIC_MAPTILER_KEY
+                          ? 'MapTiler Vector Streets Active'
+                          : 'OpenStreetMap Street Tiles Active'
+                        : basemapStatus === 'OFFLINE'
+                          ? 'Offline Schematic Corridor Active'
+                          : 'Schematic Corridor Fallback Active'}
+                  </span>
+                </div>
+              </>
+            ) : (
+              /* Interactive SVG Schematic Corridor & Stop Matrix (Zero external tiles or WebGL required) */
+              <div
+                data-testid="schematic-corridor-fallback"
+                className="absolute inset-0 w-full h-full p-4 flex flex-col justify-between overflow-y-auto bg-slate-50"
+              >
+                {!activeRoute || activeRoute.stops.length === 0 ? (
+                  <div className="m-auto text-center space-y-2 max-w-sm">
+                    <MapPin className="w-8 h-8 text-slate-400 mx-auto" />
+                    <p className="text-sm font-bold text-slate-800">No Sequenced Stops to Plot</p>
+                    <p className="text-xs text-slate-500">
+                      Add sequenced stops in the left panel to render the geofenced route corridor.
+                    </p>
+                  </div>
+                ) : (
+                  (() => {
+                    const stops = activeRoute.stops;
+                    const lats = stops.map((s) => s.latitude);
+                    const lngs = stops.map((s) => s.longitude);
+                    const minLat = Math.min(...lats);
+                    const maxLat = Math.max(...lats);
+                    const minLng = Math.min(...lngs);
+                    const maxLng = Math.max(...lngs);
+                    const latSpan = Math.max(0.004, maxLat - minLat);
+                    const lngSpan = Math.max(0.004, maxLng - minLng);
+                    const pad = 48;
+                    const width = 640;
+                    const height = 340;
+                    const strokeColor =
+                      activeRoute.sessionType === 'MORNING' ? '#f59e0b' : '#6366f1';
+
+                    const projected = stops.map((s) => ({
+                      stop: s,
+                      x: pad + ((s.longitude - minLng) / lngSpan) * (width - pad * 2),
+                      y: height - pad - ((s.latitude - minLat) / latSpan) * (height - pad * 2),
+                    }));
+                    const polylinePoints = projected.map((p) => `${p.x},${p.y}`).join(' ');
+
+                    return (
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs">
+                          <div className="flex items-center gap-3 text-slate-700">
+                            <span className="font-bold text-slate-900">{activeRoute.name}</span>
+                            <span className="font-mono text-slate-500">
+                              Bus: {activeRoute.assignedVehicle || 'Unassigned'}
+                            </span>
+                            <span className="text-slate-500">
+                              Driver: {activeRoute.assignedDriver || 'Unassigned'}
+                            </span>
+                          </div>
+                          <span className="text-[11px] font-mono text-slate-500">
+                            Live GPS telemetry: Standby (Route configuration view)
+                          </span>
+                        </div>
+
+                        <div className="bg-white border border-slate-200 rounded-xl p-2 shadow-inner">
+                          <svg
+                            viewBox={`0 0 ${width} ${height}`}
+                            className="w-full h-[280px] select-none"
+                            role="img"
+                            aria-label={`Schematic route map for ${activeRoute.name} with ${stops.length} stops`}
+                          >
+                            <defs>
+                              <pattern id="corridorGrid" width="32" height="32" patternUnits="userSpaceOnUse">
+                                <path
+                                  d="M 32 0 L 0 0 0 32"
+                                  fill="none"
+                                  stroke="#e2e8f0"
+                                  strokeWidth="1"
+                                />
+                              </pattern>
+                            </defs>
+                            <rect width={width} height={height} fill="url(#corridorGrid)" rx="8" />
+
+                            {projected.length >= 2 && (
+                              <>
+                                <polyline
+                                  fill="none"
+                                  stroke="#ffffff"
+                                  strokeWidth="9"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  points={polylinePoints}
+                                />
+                                <polyline
+                                  fill="none"
+                                  stroke={strokeColor}
+                                  strokeWidth="4.5"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  points={polylinePoints}
+                                />
+                              </>
+                            )}
+
+                            {projected.map(({ stop, x, y }) => {
+                              const radiusPx = Math.min(40, Math.max(18, stop.geofenceRadiusMeters / 5));
+                              return (
+                                <g
+                                  key={stop.id}
+                                  onClick={() => setEditingStop({ ...stop })}
+                                  className="cursor-pointer"
+                                >
+                                  <circle
+                                    cx={x}
+                                    cy={y}
+                                    r={radiusPx}
+                                    fill="rgba(2, 132, 199, 0.14)"
+                                    stroke="#0284c7"
+                                    strokeWidth="1.25"
+                                    strokeDasharray="3 3"
+                                  />
+                                  <circle
+                                    cx={x}
+                                    cy={y}
+                                    r="14"
+                                    fill={strokeColor}
+                                    stroke="#ffffff"
+                                    strokeWidth="2.5"
+                                  />
+                                  <text
+                                    x={x}
+                                    y={y + 4}
+                                    textAnchor="middle"
+                                    fill="#ffffff"
+                                    fontSize="11"
+                                    fontWeight="800"
+                                  >
+                                    {stop.sequenceIndex}
+                                  </text>
+                                  <text
+                                    x={x}
+                                    y={Math.max(14, y - 20)}
+                                    textAnchor="middle"
+                                    fill="#0f172a"
+                                    fontSize="11"
+                                    fontWeight="700"
+                                  >
+                                    {stop.name}
+                                  </text>
+                                </g>
+                              );
+                            })}
+                          </svg>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {stops.map((s) => (
+                            <button
+                              key={s.id}
+                              type="button"
+                              onClick={() => setEditingStop({ ...s })}
+                              className="text-left bg-white hover:bg-slate-100 border border-slate-200 rounded-lg px-3 py-2 text-xs flex items-center justify-between transition"
+                            >
+                              <span className="font-bold text-slate-800 truncate">
+                                #{s.sequenceIndex} {s.name}
+                              </span>
+                              <span className="font-mono text-[11px] text-slate-500 shrink-0 ml-2">
+                                {s.plannedArrivalTime} &bull; {s.geofenceRadiusMeters}m
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()
+                )}
+              </div>
+            )}
+
+            <div className="absolute bottom-3 left-3 z-10 bg-white/92 backdrop-blur border border-slate-200 px-3 py-1.5 rounded-lg text-[11px] text-slate-700 shadow flex items-center space-x-3 pointer-events-none">
               <div className="flex items-center space-x-1">
                 <span className="w-3 h-3 rounded-full bg-amber-500 inline-block border border-white" />
-                <span>Pickup Stop</span>
+                <span>Stop</span>
               </div>
               <div className="flex items-center space-x-1">
                 <span className="w-3 h-1 bg-amber-500 inline-block" />
-                <span>Sequenced Route Line</span>
+                <span>Route Line</span>
               </div>
               <div className="flex items-center space-x-1">
                 <span className="w-3 h-3 rounded-full bg-sky-200 border border-sky-500 inline-block" />
-                <span>Circular Geofence</span>
+                <span>Geofence</span>
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Edit Stop Coordinates Modal */}
-      {editingStop && (
+      {/* Edit Stop Modal */}
+      {editingStop && activeRoute && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
               <h3 className="font-bold text-sm text-slate-900">Edit Stop Coordinates</h3>
-              <button onClick={() => setEditingStop(null)} className="text-slate-400 hover:text-slate-600">
-                &times;
+              <button
+                type="button"
+                onClick={() => setEditingStop(null)}
+                className="text-slate-400 hover:text-slate-600 p-1"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
 
@@ -942,7 +1346,12 @@ export default function RoutesPage() {
                     type="number"
                     step="0.000001"
                     value={editingStop.latitude}
-                    onChange={(e) => setEditingStop({ ...editingStop, latitude: parseFloat(e.target.value) || 0 })}
+                    onChange={(e) =>
+                      setEditingStop({
+                        ...editingStop,
+                        latitude: parseFloat(e.target.value) || 0,
+                      })
+                    }
                     className="w-full bg-slate-50 border border-slate-200 rounded px-2.5 py-1.5 font-mono text-[11px]"
                   />
                 </div>
@@ -952,7 +1361,12 @@ export default function RoutesPage() {
                     type="number"
                     step="0.000001"
                     value={editingStop.longitude}
-                    onChange={(e) => setEditingStop({ ...editingStop, longitude: parseFloat(e.target.value) || 0 })}
+                    onChange={(e) =>
+                      setEditingStop({
+                        ...editingStop,
+                        longitude: parseFloat(e.target.value) || 0,
+                      })
+                    }
                     className="w-full bg-slate-50 border border-slate-200 rounded px-2.5 py-1.5 font-mono text-[11px]"
                   />
                 </div>
@@ -964,7 +1378,9 @@ export default function RoutesPage() {
                   <input
                     type="time"
                     value={editingStop.plannedArrivalTime}
-                    onChange={(e) => setEditingStop({ ...editingStop, plannedArrivalTime: e.target.value })}
+                    onChange={(e) =>
+                      setEditingStop({ ...editingStop, plannedArrivalTime: e.target.value })
+                    }
                     className="w-full bg-slate-50 border border-slate-200 rounded px-2.5 py-1.5 font-mono"
                   />
                 </div>
@@ -973,7 +1389,12 @@ export default function RoutesPage() {
                   <input
                     type="number"
                     value={editingStop.geofenceRadiusMeters}
-                    onChange={(e) => setEditingStop({ ...editingStop, geofenceRadiusMeters: parseInt(e.target.value, 10) || 100 })}
+                    onChange={(e) =>
+                      setEditingStop({
+                        ...editingStop,
+                        geofenceRadiusMeters: parseInt(e.target.value, 10) || 100,
+                      })
+                    }
                     className="w-full bg-slate-50 border border-slate-200 rounded px-2.5 py-1.5 font-mono"
                   />
                 </div>
@@ -983,29 +1404,30 @@ export default function RoutesPage() {
                 <button
                   type="button"
                   onClick={() => setEditingStop(null)}
-                  className="px-3 py-1.5 text-slate-600 hover:bg-slate-100 rounded font-medium transition"
+                  className="px-3 py-1.5 text-slate-600 hover:bg-slate-100 rounded font-medium"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
                   onClick={() => {
-                    handleUpdateStopCoordinates(editingStop.id, editingStop.latitude, editingStop.longitude);
                     setRoutes((prev) => {
                       const updated = prev.map((r) =>
                         r.id === activeRoute.id
                           ? {
                               ...r,
-                              stops: r.stops.map((s) => (s.id === editingStop.id ? editingStop : s)),
+                              stops: r.stops.map((s) =>
+                                s.id === editingStop.id ? editingStop : s
+                              ),
                             }
                           : r
                       );
-                      localStorage.setItem('schoolride_saved_routes', JSON.stringify(updated));
+                      RouteService.persistRoutes(updated);
                       return updated;
                     });
                     setEditingStop(null);
                   }}
-                  className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded transition shadow-sm"
+                  className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded shadow-sm"
                 >
                   Apply Changes
                 </button>
@@ -1015,65 +1437,172 @@ export default function RoutesPage() {
         </div>
       )}
 
+      {/* Edit Route Metadata Modal */}
+      {editingRouteMeta && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+              <h3 className="font-bold text-base text-slate-900">Edit Route Assignment</h3>
+              <button
+                type="button"
+                onClick={() => setEditingRouteMeta(null)}
+                className="text-slate-400 hover:text-slate-600 p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveRouteMeta} className="space-y-3.5 text-xs">
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Route Name</label>
+                <input
+                  type="text"
+                  required
+                  value={editingRouteMeta.name}
+                  onChange={(e) =>
+                    setEditingRouteMeta({ ...editingRouteMeta, name: e.target.value })
+                  }
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Assign Bus</label>
+                  <select
+                    value={editingRouteMeta.assignedVehicle}
+                    onChange={(e) =>
+                      setEditingRouteMeta({
+                        ...editingRouteMeta,
+                        assignedVehicle: e.target.value,
+                      })
+                    }
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 font-mono"
+                  >
+                    <option value="Unassigned Vehicle">-- Unassigned --</option>
+                    {availableVehicles.map((v) => (
+                      <option key={v.plate} value={v.plate}>
+                        {v.plate} ({v.type})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Assign Driver</label>
+                  <select
+                    value={editingRouteMeta.assignedDriver}
+                    onChange={(e) =>
+                      setEditingRouteMeta({
+                        ...editingRouteMeta,
+                        assignedDriver: e.target.value,
+                      })
+                    }
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2"
+                  >
+                    <option value="Unassigned Driver">-- Unassigned --</option>
+                    {availableDrivers.map((d) => (
+                      <option key={d.name} value={d.name}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setEditingRouteMeta(null)}
+                  className="px-3.5 py-2 text-slate-600 hover:bg-slate-100 rounded-lg font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg shadow-sm"
+                >
+                  Save Route
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Create Route Modal */}
       {isAddRouteModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
-              <h3 className="font-bold text-base text-slate-900">Define New Transportation Route</h3>
-              <button onClick={() => setIsAddRouteModalOpen(false)} className="text-slate-400 hover:text-slate-600">
-                &times;
+              <h3 className="font-bold text-base text-slate-900">
+                Define New Transportation Route
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsAddRouteModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 p-1"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
 
             <form onSubmit={handleCreateRoute} className="space-y-3.5 text-xs">
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Route Corridor Name *</label>
+                <label className="block font-medium text-slate-700 mb-1">
+                  Route Corridor Name *
+                </label>
                 <input
                   type="text"
                   required
                   value={newRouteName}
                   onChange={(e) => setNewRouteName(e.target.value)}
-                  placeholder="e.g. Route 104 — Hitec City Express"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                  placeholder="e.g. Route 104 - Hitec City Express"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs"
                 />
               </div>
 
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Shift / Session Type *</label>
+                <label className="block font-medium text-slate-700 mb-1">
+                  Shift / Session Type *
+                </label>
                 <select
                   value={newSessionType}
-                  onChange={(e) => setNewSessionType(e.target.value as any)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                  onChange={(e) => setNewSessionType(e.target.value as TripSessionType)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs"
                 >
-                  <option value="MORNING">🌅 Morning Pickup Shift</option>
-                  <option value="AFTERNOON">🌇 Afternoon Drop Shift</option>
+                  <option value="MORNING">Morning Pickup Shift</option>
+                  <option value="AFTERNOON">Afternoon Drop Shift</option>
                 </select>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Assign Bus / Van *</label>
+                  <label className="block font-medium text-slate-700 mb-1">
+                    Assign Bus / Van
+                  </label>
                   <select
                     value={newVehicle}
                     onChange={(e) => setNewVehicle(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-mono focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-mono"
                   >
-                    <option value="TS09UA0001">TS09UA0001 (Bus)</option>
-                    <option value="TS09UA0002">TS09UA0002 (Bus)</option>
-                    <option value="TS09UB4501">TS09UB4501 (Van)</option>
+                    <option value="">-- Unassigned --</option>
+                    {availableVehicles.map((v) => (
+                      <option key={v.plate} value={v.plate}>
+                        {v.plate} ({v.type})
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Assign Driver *</label>
+                  <label className="block font-medium text-slate-700 mb-1">Assign Driver</label>
                   <select
                     value={newDriver}
                     onChange={(e) => setNewDriver(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-mono focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs"
                   >
-                    <option value="Ramesh Kumar">Ramesh Kumar</option>
-                    <option value="Srinivas Rao">Srinivas Rao</option>
-                    <option value="Mohammed Ali">Mohammed Ali</option>
+                    <option value="">-- Unassigned --</option>
+                    {availableDrivers.map((d) => (
+                      <option key={d.name} value={d.name}>
+                        {d.name}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>

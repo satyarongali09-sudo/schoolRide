@@ -12,4 +12,5 @@ export * from './telemetry.js';
 export * from './absence.js';
 export * from './incident.js';
 export * from './api.js';
+export * from './design-system.js';
 //# sourceMappingURL=index.d.ts.map

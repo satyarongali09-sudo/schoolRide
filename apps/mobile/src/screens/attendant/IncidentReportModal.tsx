@@ -1,7 +1,17 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, StyleSheet, Modal, TouchableOpacity, ScrollView } from 'react-native';
+import {
+  View,
+  StyleSheet,
+  Modal,
+  TouchableOpacity,
+  ScrollView,
+} from 'react-native';
+import { Text, TextInput } from '../../components/ChalkText';
 import { safetyIncidentService } from '../../services/safety-incident.service';
+import { tripService } from '../../services/trip.service';
+import { locationService } from '../../services/location.service';
 import { BigButton } from '../../components/BigButton';
+import { colors, radii, typography } from '../../theme';
 
 interface IncidentReportModalProps {
   visible: boolean;
@@ -9,7 +19,7 @@ interface IncidentReportModalProps {
   onSuccess: () => void;
 }
 
-type IncidentCategory = 'MEDICAL' | 'BEHAVIORAL' | 'MECHANICAL' | 'TRAFFIC_DELAY';
+type IncidentCategory = 'TRAFFIC_DELAY' | 'BREAKDOWN' | 'MEDICAL_EMERGENCY' | 'DETOUR' | 'ACCIDENT';
 type IncidentSeverity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 
 export const IncidentReportModal: React.FC<IncidentReportModalProps> = ({
@@ -28,7 +38,16 @@ export const IncidentReportModal: React.FC<IncidentReportModalProps> = ({
       return;
     }
 
-    safetyIncidentService.reportIncident('trip-active-001', category, severity, description.trim());
+    const tripId = tripService.getCachedActiveTrip()?.id || 'trip-active-001';
+    const gps = locationService.getStatus();
+    safetyIncidentService.reportIncident(
+      tripId,
+      category,
+      severity,
+      description.trim(),
+      undefined,
+      gps.latitude && gps.longitude ? { lat: gps.latitude, lng: gps.longitude } : undefined
+    );
     setDescription('');
     setErrorMsg(null);
     onSuccess();
@@ -40,30 +59,30 @@ export const IncidentReportModal: React.FC<IncidentReportModalProps> = ({
       <View style={styles.modalBackdrop}>
         <View style={styles.modalCard}>
           <ScrollView>
-            <Text style={styles.badge}>⚠️ OPERATIONAL INCIDENT DISPATCH</Text>
+            <Text style={styles.badge}>OPERATIONAL INCIDENT DISPATCH</Text>
             <Text style={styles.title}>Log Safety or Transit Exception</Text>
 
             {errorMsg && (
               <View style={styles.errorBox}>
-                <Text style={styles.errorText}>⚠️ {errorMsg}</Text>
+                <Text style={styles.errorText}>{errorMsg}</Text>
               </View>
             )}
 
-            {/* Category Select */}
             <Text style={styles.label}>Incident Classification</Text>
             <View style={styles.pillGrid}>
-              {(['TRAFFIC_DELAY', 'BEHAVIORAL', 'MEDICAL', 'MECHANICAL'] as IncidentCategory[]).map((cat) => (
+              {(['TRAFFIC_DELAY', 'BREAKDOWN', 'MEDICAL_EMERGENCY', 'DETOUR'] as IncidentCategory[]).map((cat) => (
                 <TouchableOpacity
                   key={cat}
                   style={[styles.pill, category === cat && styles.pillActive]}
                   onPress={() => setCategory(cat)}
                 >
-                  <Text style={[styles.pillText, category === cat && styles.pillTextActive]}>{cat}</Text>
+                  <Text style={[styles.pillText, category === cat && styles.pillTextActive]}>
+                    {cat.replace('_', ' ')}
+                  </Text>
                 </TouchableOpacity>
               ))}
             </View>
 
-            {/* Severity Select */}
             <Text style={styles.label}>Severity Level</Text>
             <View style={styles.pillGrid}>
               {(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as IncidentSeverity[]).map((sev) => (
@@ -75,33 +94,30 @@ export const IncidentReportModal: React.FC<IncidentReportModalProps> = ({
                   ]}
                   onPress={() => setSeverity(sev)}
                 >
-                  <Text style={[styles.pillText, severity === sev && styles.pillTextActive]}>{sev}</Text>
+                  <Text style={[styles.pillText, severity === sev && (sev === 'CRITICAL' ? styles.pillTextCritical : styles.pillTextActive)]}>{sev}</Text>
                 </TouchableOpacity>
               ))}
             </View>
 
-            <Text style={styles.label}>Incident Details / Narrative</Text>
+            <Text style={styles.label}>Incident Details</Text>
             <TextInput
               style={styles.textArea}
               value={description}
               onChangeText={setDescription}
               placeholder="e.g. Heavy road construction on Road No. 36 causing 15 min delay."
-              placeholderTextColor="#64748b"
+              placeholderTextColor={colors.textMuted}
               multiline
               numberOfLines={4}
             />
 
             <BigButton
-              title="Broadcast Incident to School TOCC"
+              title="Broadcast Incident to School Dispatch"
+              icon="send"
               variant="danger"
               onPress={handleSubmit}
             />
 
-            <BigButton
-              title="Dismiss"
-              variant="secondary"
-              onPress={onClose}
-            />
+            <BigButton title="Dismiss" variant="secondary" compact onPress={onClose} />
           </ScrollView>
         </View>
       </View>
@@ -110,88 +126,34 @@ export const IncidentReportModal: React.FC<IncidentReportModalProps> = ({
 };
 
 const styles = StyleSheet.create({
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.85)',
-    justifyContent: 'flex-end',
-  },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(31, 41, 55, 0.45)', justifyContent: 'flex-end' },
   modalCard: {
-    backgroundColor: '#0f172a',
+    backgroundColor: colors.surface,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 20,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: colors.border,
     maxHeight: '85%',
   },
-  badge: {
-    fontSize: 10,
-    fontWeight: '900',
-    color: '#f59e0b',
-    letterSpacing: 1,
-    marginBottom: 4,
-  },
-  title: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#ffffff',
-    marginBottom: 16,
-  },
-  errorBox: {
-    backgroundColor: '#7f1d1d',
-    padding: 10,
-    borderRadius: 8,
-    marginBottom: 12,
-  },
-  errorText: {
-    color: '#fca5a5',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  label: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#cbd5e1',
-    marginBottom: 8,
-    marginTop: 6,
-  },
-  pillGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 12,
-  },
-  pill: {
-    backgroundColor: '#1e293b',
-    borderWidth: 1,
-    borderColor: '#475569',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-  },
-  pillActive: {
-    backgroundColor: '#f59e0b',
-    borderColor: '#f59e0b',
-  },
-  pillCritical: {
-    backgroundColor: '#dc2626',
-    borderColor: '#dc2626',
-  },
-  pillText: {
-    color: '#94a3b8',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  pillTextActive: {
-    color: '#090d16',
-    fontWeight: '900',
-  },
+  badge: { fontSize: 10, fontWeight: typography.fontWeight.black, color: colors.primaryLight, letterSpacing: 1, marginBottom: 4 },
+  title: { fontSize: 18, fontWeight: typography.fontWeight.heavy, color: colors.textPrimary, marginBottom: 16 },
+  errorBox: { backgroundColor: colors.dangerBackground, padding: 10, borderRadius: 8, marginBottom: 12 },
+  errorText: { color: colors.dangerLight, fontSize: 12, fontWeight: typography.fontWeight.semibold },
+  label: { fontSize: 12, fontWeight: typography.fontWeight.bold, color: colors.textSecondary, marginBottom: 8, marginTop: 6 },
+  pillGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
+  pill: { backgroundColor: colors.surfaceElevated, borderWidth: 1, borderColor: colors.border, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8 },
+  pillActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  pillCritical: { backgroundColor: colors.danger, borderColor: colors.danger },
+  pillText: { color: colors.textSecondary, fontSize: 11, fontWeight: typography.fontWeight.bold },
+  pillTextActive: { color: colors.textInverse, fontWeight: typography.fontWeight.black },
+  pillTextCritical: { color: colors.textOnSolid, fontWeight: typography.fontWeight.black },
   textArea: {
-    backgroundColor: '#1e293b',
-    borderRadius: 10,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: radii.md,
     borderWidth: 1,
-    borderColor: '#475569',
-    color: '#ffffff',
+    borderColor: colors.border,
+    color: colors.textPrimary,
     padding: 12,
     fontSize: 14,
     minHeight: 88,

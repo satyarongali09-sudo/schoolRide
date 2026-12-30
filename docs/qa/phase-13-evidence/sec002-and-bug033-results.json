@@ -1,0 +1,275 @@
+{
+  "measuredAt": "2026-12-26T07:58:15Z",
+  "sec002_api_checks": {
+    "unauth_admin_reg_get": {
+      "endpoint": "GET /api/v1/admin/registrations",
+      "status": 401,
+      "location": "",
+      "response": {
+        "success": false,
+        "error": "Authentication required"
+      }
+    },
+    "unauth_admin_reg_patch": {
+      "endpoint": "PATCH /api/v1/admin/registrations",
+      "status": 401,
+      "location": "",
+      "response": {
+        "success": false,
+        "error": "Authentication required"
+      }
+    },
+    "unauth_import_post": {
+      "endpoint": "POST /api/v1/institution/import",
+      "status": 401,
+      "location": "",
+      "response": {
+        "success": false,
+        "error": "Authentication required for institutional import."
+      }
+    },
+    "unauth_dispatch_post": {
+      "endpoint": "POST /api/v1/notifications/dispatch",
+      "status": 401,
+      "location": "",
+      "response": {
+        "error": "Authentication required"
+      }
+    },
+    "unauth_reg_token_post": {
+      "endpoint": "POST /api/v1/notifications/register-token",
+      "status": 401,
+      "location": "",
+      "response": {
+        "error": "Authentication required"
+      }
+    },
+    "unauth_prefs_get": {
+      "endpoint": "GET /api/v1/notifications/preferences",
+      "status": 401,
+      "location": "",
+      "response": {
+        "error": "Authentication required"
+      }
+    },
+    "unauth_prefs_post": {
+      "endpoint": "POST /api/v1/notifications/preferences",
+      "status": 401,
+      "location": "",
+      "response": {
+        "error": "Authentication required"
+      }
+    },
+    "unauth_telemetry_post": {
+      "endpoint": "POST /api/v1/telemetry",
+      "status": 401,
+      "location": "",
+      "response": {
+        "success": false,
+        "error": {
+          "code": "UNAUTHORIZED",
+          "message": "Missing driver authentication bearer token or X-Driver-Token header",
+          "requestId": "955d8aca-0c32-496a-8cb4-c380b6a6a39c"
+        }
+      }
+    },
+    "invalid_bearer_admin_reg": {
+      "endpoint": "GET /api/v1/admin/registrations",
+      "status": 401,
+      "location": "",
+      "response": {
+        "success": false,
+        "error": "Authentication required"
+      }
+    },
+    "expired_cookie_prefs_get": {
+      "endpoint": "GET /api/v1/notifications/preferences",
+      "status": 401,
+      "location": "",
+      "response": {
+        "error": "Authentication required"
+      }
+    },
+    "demo_cookie_super_admin_reg": {
+      "endpoint": "GET /api/v1/admin/registrations",
+      "status": 401,
+      "location": "",
+      "response": {
+        "success": false,
+        "error": "Authentication required"
+      }
+    },
+    "demo_cookie_school_admin_import": {
+      "endpoint": "POST /api/v1/institution/import",
+      "status": 401,
+      "location": "",
+      "response": {
+        "success": false,
+        "error": "Authentication required for institutional import."
+      }
+    },
+    "demo_cookie_dispatcher_dispatch": {
+      "endpoint": "POST /api/v1/notifications/dispatch",
+      "status": 401,
+      "location": "",
+      "response": {
+        "error": "Authentication required"
+      }
+    },
+    "wrong_role_parent_admin_reg_get": {
+      "endpoint": "GET /api/v1/admin/registrations",
+      "status": 403,
+      "location": "",
+      "response": {
+        "success": false,
+        "error": "Forbidden: SUPER_ADMIN role required"
+      }
+    },
+    "wrong_role_parent_admin_reg_patch": {
+      "endpoint": "PATCH /api/v1/admin/registrations",
+      "status": 403,
+      "location": "",
+      "response": {
+        "success": false,
+        "error": "Forbidden: SUPER_ADMIN role required"
+      }
+    },
+    "wrong_role_parent_import": {
+      "endpoint": "POST /api/v1/institution/import",
+      "status": 403,
+      "location": "",
+      "response": {
+        "success": false,
+        "error": "Forbidden: institutional administrator role required."
+      }
+    },
+    "wrong_role_parent_dispatch": {
+      "endpoint": "POST /api/v1/notifications/dispatch",
+      "status": 403,
+      "location": "",
+      "response": {
+        "error": "Forbidden: insufficient role to dispatch notifications"
+      }
+    },
+    "wrong_role_driver_admin_reg": {
+      "endpoint": "GET /api/v1/admin/registrations",
+      "status": 403,
+      "location": "",
+      "response": {
+        "success": false,
+        "error": "Forbidden: SUPER_ADMIN role required"
+      }
+    },
+    "wrong_role_driver_import": {
+      "endpoint": "POST /api/v1/institution/import",
+      "status": 403,
+      "location": "",
+      "response": {
+        "success": false,
+        "error": "Forbidden: institutional administrator role required."
+      }
+    },
+    "wrong_tenant_driver_dispatch": {
+      "endpoint": "POST /api/v1/notifications/dispatch",
+      "status": 403,
+      "location": "",
+      "response": {
+        "error": "Forbidden: cannot dispatch notifications to users outside your institution"
+      }
+    },
+    "unauthorized_other_user_prefs_get": {
+      "endpoint": "GET /api/v1/notifications/preferences?profileId=00000000-0000-4000-8000-000000000099",
+      "status": 403,
+      "location": "",
+      "response": {
+        "error": "Forbidden: cannot view another user preferences"
+      }
+    },
+    "unauthorized_other_user_prefs_post": {
+      "endpoint": "POST /api/v1/notifications/preferences",
+      "status": 403,
+      "location": "",
+      "response": {
+        "error": "Forbidden: cannot modify another user preferences"
+      }
+    },
+    "unauthorized_other_user_reg_token": {
+      "endpoint": "POST /api/v1/notifications/register-token",
+      "status": 403,
+      "location": "",
+      "response": {
+        "error": "Forbidden: cannot register push token for another user"
+      }
+    },
+    "malformed_json_dispatch": {
+      "endpoint": "POST /api/v1/notifications/dispatch",
+      "status": 400,
+      "location": "",
+      "response": {
+        "error": "Malformed JSON body"
+      }
+    },
+    "malformed_json_reg_token": {
+      "endpoint": "POST /api/v1/notifications/register-token",
+      "status": 400,
+      "location": "",
+      "response": {
+        "error": "Malformed JSON body"
+      }
+    },
+    "malformed_json_prefs": {
+      "endpoint": "POST /api/v1/notifications/preferences",
+      "status": 400,
+      "location": "",
+      "response": {
+        "error": "Malformed JSON body"
+      }
+    },
+    "invalid_short_token_reg_token": {
+      "endpoint": "POST /api/v1/notifications/register-token",
+      "status": 400,
+      "location": "",
+      "response": {
+        "error": "deviceToken is required and must be 8-512 characters"
+      }
+    },
+    "invalid_type_prefs_post": {
+      "endpoint": "POST /api/v1/notifications/preferences",
+      "status": 400,
+      "location": "",
+      "response": {
+        "error": "Preference notifyApproaching must be a boolean"
+      }
+    },
+    "valid_authorized_self_prefs_get": {
+      "endpoint": "GET /api/v1/notifications/preferences",
+      "status": 200,
+      "location": "",
+      "response": {
+        "success": true,
+        "preferences": {
+          "profileId": "10000000-0000-4000-8000-000000000003",
+          "tripStarted": true,
+          "busApproaching": true,
+          "studentBoarded": true,
+          "studentDropped": true,
+          "emergencyAlerts": true
+        }
+      }
+    }
+  },
+  "bug033_dispatcher_map": {
+    "desktop_normal_engine": "Loading Street Tiles...",
+    "has_legacy_demotiles_label": false,
+    "after_refresh_ok": true,
+    "schematic_toggle_svg_visible": true,
+    "mobile_375_horizontal_overflow_px": 0,
+    "slow_network_corridor_usable": false,
+    "blocked_tiles_fallback_banner": true,
+    "offline_banner_text": "Network offline \u2014 showing local geofence corridor & stop coordinates (no live bus positions fabricated).\nRetry Street Tiles",
+    "plotted_desktop_engine": "Loading Street Tiles...",
+    "plotted_route_stops_visible": false,
+    "plotted_schematic_circles": 1,
+    "plotted_schematic_polylines": 0
+  }
+}

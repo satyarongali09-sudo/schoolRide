@@ -1,0 +1,506 @@
+{
+  "measuredAt": "2026-12-27T14:16:32.096Z",
+  "tripId": "40000000-0000-4000-8000-000000000001",
+  "anonRowsRead": 0,
+  "pgChannelSubscribed": true,
+  "bcChannelSubscribed": true,
+  "generatedCount": 20,
+  "realtimePgEventsReceived": 29,
+  "realtimeBcEventsReceived": 36,
+  "pgLatency": {
+    "matchedCount": 28,
+    "uniquePointsDelivered": 20,
+    "droppedPointsCount": 0,
+    "duplicateEventsCount": 8,
+    "medianMs": 2983,
+    "p95Ms": 5449,
+    "maxMs": 5541,
+    "minMs": 1584,
+    "samples": [
+      {
+        "idx": 1,
+        "genMs": 1798380876122,
+        "recvMs": 1798380879225,
+        "latencyMs": 3103,
+        "coordErrorDeg": 0.000017
+      },
+      {
+        "idx": 1,
+        "genMs": 1798380876122,
+        "recvMs": 1798380881281,
+        "latencyMs": 5159,
+        "coordErrorDeg": 0.000017
+      },
+      {
+        "idx": 2,
+        "genMs": 1798380880693,
+        "recvMs": 1798380883935,
+        "latencyMs": 3242,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 3,
+        "genMs": 1798380885264,
+        "recvMs": 1798380887933,
+        "latencyMs": 2669,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 3,
+        "genMs": 1798380885264,
+        "recvMs": 1798380890498,
+        "latencyMs": 5234,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 4,
+        "genMs": 1798380889831,
+        "recvMs": 1798380893096,
+        "latencyMs": 3265,
+        "coordErrorDeg": 0.000023
+      },
+      {
+        "idx": 5,
+        "genMs": 1798380894408,
+        "recvMs": 1798380897114,
+        "latencyMs": 2706,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 5,
+        "genMs": 1798380894408,
+        "recvMs": 1798380899857,
+        "latencyMs": 5449,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 6,
+        "genMs": 1798380899006,
+        "recvMs": 1798380901947,
+        "latencyMs": 2941,
+        "coordErrorDeg": 0.000023
+      },
+      {
+        "idx": 7,
+        "genMs": 1798380903584,
+        "recvMs": 1798380906567,
+        "latencyMs": 2983,
+        "coordErrorDeg": 0.000022
+      },
+      {
+        "idx": 7,
+        "genMs": 1798380903584,
+        "recvMs": 1798380909125,
+        "latencyMs": 5541,
+        "coordErrorDeg": 0.000022
+      },
+      {
+        "idx": 8,
+        "genMs": 1798380908169,
+        "recvMs": 1798380911129,
+        "latencyMs": 2960,
+        "coordErrorDeg": 0.000022
+      },
+      {
+        "idx": 9,
+        "genMs": 1798380912760,
+        "recvMs": 1798380915729,
+        "latencyMs": 2969,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 9,
+        "genMs": 1798380912760,
+        "recvMs": 1798380917777,
+        "latencyMs": 5017,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 10,
+        "genMs": 1798380917364,
+        "recvMs": 1798380920391,
+        "latencyMs": 3027,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 11,
+        "genMs": 1798380921982,
+        "recvMs": 1798380924414,
+        "latencyMs": 2432,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 11,
+        "genMs": 1798380921982,
+        "recvMs": 1798380926977,
+        "latencyMs": 4995,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 12,
+        "genMs": 1798380926567,
+        "recvMs": 1798380929546,
+        "latencyMs": 2979,
+        "coordErrorDeg": 0.000022
+      },
+      {
+        "idx": 13,
+        "genMs": 1798380931138,
+        "recvMs": 1798380933801,
+        "latencyMs": 2663,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 13,
+        "genMs": 1798380931138,
+        "recvMs": 1798380936150,
+        "latencyMs": 5012,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 14,
+        "genMs": 1798380935714,
+        "recvMs": 1798380938208,
+        "latencyMs": 2494,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 15,
+        "genMs": 1798380940268,
+        "recvMs": 1798380942816,
+        "latencyMs": 2548,
+        "coordErrorDeg": 0.000022
+      },
+      {
+        "idx": 15,
+        "genMs": 1798380940268,
+        "recvMs": 1798380945345,
+        "latencyMs": 5077,
+        "coordErrorDeg": 0.000022
+      },
+      {
+        "idx": 16,
+        "genMs": 1798380944880,
+        "recvMs": 1798380947424,
+        "latencyMs": 2544,
+        "coordErrorDeg": 0.000023
+      },
+      {
+        "idx": 17,
+        "genMs": 1798380949453,
+        "recvMs": 1798380951988,
+        "latencyMs": 2535,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 18,
+        "genMs": 1798380954408,
+        "recvMs": 1798380958084,
+        "latencyMs": 3676,
+        "coordErrorDeg": 0.000022
+      },
+      {
+        "idx": 19,
+        "genMs": 1798380959161,
+        "recvMs": 1798380960745,
+        "latencyMs": 1584,
+        "coordErrorDeg": 0.000022
+      },
+      {
+        "idx": 20,
+        "genMs": 1798380963859,
+        "recvMs": 1798380966916,
+        "latencyMs": 3057,
+        "coordErrorDeg": 0.000022
+      }
+    ]
+  },
+  "bcLatency": {
+    "matchedCount": 36,
+    "uniquePointsDelivered": 20,
+    "droppedPointsCount": 0,
+    "duplicateEventsCount": 16,
+    "medianMs": 1821,
+    "p95Ms": 2672,
+    "maxMs": 2973,
+    "minMs": 306,
+    "samples": [
+      {
+        "idx": 1,
+        "genMs": 1798380876122,
+        "recvMs": 1798380878638,
+        "latencyMs": 2516,
+        "coordErrorDeg": 0.000017
+      },
+      {
+        "idx": 1,
+        "genMs": 1798380876122,
+        "recvMs": 1798380878761,
+        "latencyMs": 2639,
+        "coordErrorDeg": 0.000017
+      },
+      {
+        "idx": 2,
+        "genMs": 1798380880693,
+        "recvMs": 1798380881625,
+        "latencyMs": 932,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 2,
+        "genMs": 1798380880693,
+        "recvMs": 1798380881640,
+        "latencyMs": 947,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 3,
+        "genMs": 1798380885264,
+        "recvMs": 1798380887692,
+        "latencyMs": 2428,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 3,
+        "genMs": 1798380885264,
+        "recvMs": 1798380887721,
+        "latencyMs": 2457,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 4,
+        "genMs": 1798380889831,
+        "recvMs": 1798380890726,
+        "latencyMs": 895,
+        "coordErrorDeg": 0.000023
+      },
+      {
+        "idx": 4,
+        "genMs": 1798380889831,
+        "recvMs": 1798380890799,
+        "latencyMs": 968,
+        "coordErrorDeg": 0.000023
+      },
+      {
+        "idx": 5,
+        "genMs": 1798380894408,
+        "recvMs": 1798380896803,
+        "latencyMs": 2395,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 5,
+        "genMs": 1798380894408,
+        "recvMs": 1798380896841,
+        "latencyMs": 2433,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 6,
+        "genMs": 1798380899006,
+        "recvMs": 1798380899801,
+        "latencyMs": 795,
+        "coordErrorDeg": 0.000023
+      },
+      {
+        "idx": 6,
+        "genMs": 1798380899006,
+        "recvMs": 1798380899851,
+        "latencyMs": 845,
+        "coordErrorDeg": 0.000023
+      },
+      {
+        "idx": 7,
+        "genMs": 1798380903584,
+        "recvMs": 1798380905922,
+        "latencyMs": 2338,
+        "coordErrorDeg": 0.000022
+      },
+      {
+        "idx": 7,
+        "genMs": 1798380903584,
+        "recvMs": 1798380905985,
+        "latencyMs": 2401,
+        "coordErrorDeg": 0.000022
+      },
+      {
+        "idx": 8,
+        "genMs": 1798380908169,
+        "recvMs": 1798380908894,
+        "latencyMs": 725,
+        "coordErrorDeg": 0.000022
+      },
+      {
+        "idx": 8,
+        "genMs": 1798380908169,
+        "recvMs": 1798380908899,
+        "latencyMs": 730,
+        "coordErrorDeg": 0.000022
+      },
+      {
+        "idx": 9,
+        "genMs": 1798380912760,
+        "recvMs": 1798380914985,
+        "latencyMs": 2225,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 9,
+        "genMs": 1798380912760,
+        "recvMs": 1798380915022,
+        "latencyMs": 2262,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 10,
+        "genMs": 1798380917364,
+        "recvMs": 1798380918006,
+        "latencyMs": 642,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 10,
+        "genMs": 1798380917364,
+        "recvMs": 1798380918039,
+        "latencyMs": 675,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 11,
+        "genMs": 1798380921982,
+        "recvMs": 1798380924056,
+        "latencyMs": 2074,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 11,
+        "genMs": 1798380921982,
+        "recvMs": 1798380924095,
+        "latencyMs": 2113,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 12,
+        "genMs": 1798380926567,
+        "recvMs": 1798380927040,
+        "latencyMs": 473,
+        "coordErrorDeg": 0.000022
+      },
+      {
+        "idx": 12,
+        "genMs": 1798380926567,
+        "recvMs": 1798380927086,
+        "latencyMs": 519,
+        "coordErrorDeg": 0.000022
+      },
+      {
+        "idx": 13,
+        "genMs": 1798380931138,
+        "recvMs": 1798380933120,
+        "latencyMs": 1982,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 13,
+        "genMs": 1798380931138,
+        "recvMs": 1798380933161,
+        "latencyMs": 2023,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 14,
+        "genMs": 1798380935714,
+        "recvMs": 1798380936116,
+        "latencyMs": 402,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 14,
+        "genMs": 1798380935714,
+        "recvMs": 1798380936120,
+        "latencyMs": 406,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 15,
+        "genMs": 1798380940268,
+        "recvMs": 1798380942290,
+        "latencyMs": 2022,
+        "coordErrorDeg": 0.000022
+      },
+      {
+        "idx": 15,
+        "genMs": 1798380940268,
+        "recvMs": 1798380942340,
+        "latencyMs": 2072,
+        "coordErrorDeg": 0.000022
+      },
+      {
+        "idx": 16,
+        "genMs": 1798380944880,
+        "recvMs": 1798380945186,
+        "latencyMs": 306,
+        "coordErrorDeg": 0.000023
+      },
+      {
+        "idx": 16,
+        "genMs": 1798380944880,
+        "recvMs": 1798380945248,
+        "latencyMs": 368,
+        "coordErrorDeg": 0.000023
+      },
+      {
+        "idx": 17,
+        "genMs": 1798380949453,
+        "recvMs": 1798380951274,
+        "latencyMs": 1821,
+        "coordErrorDeg": 0.000021
+      },
+      {
+        "idx": 18,
+        "genMs": 1798380954408,
+        "recvMs": 1798380957381,
+        "latencyMs": 2973,
+        "coordErrorDeg": 0.000022
+      },
+      {
+        "idx": 19,
+        "genMs": 1798380959161,
+        "recvMs": 1798380960353,
+        "latencyMs": 1192,
+        "coordErrorDeg": 0.000022
+      },
+      {
+        "idx": 20,
+        "genMs": 1798380963859,
+        "recvMs": 1798380966531,
+        "latencyMs": 2672,
+        "coordErrorDeg": 0.000022
+      }
+    ]
+  },
+  "reconnectionCheck": {
+    "resubscribedCleanly": true,
+    "postReconnectBroadcastReceived": true
+  },
+  "finalLiveLocation": {
+    "latitude": 17.434185,
+    "longitude": 78.408213,
+    "speed_kmh": 0,
+    "heading": 0,
+    "accuracy_meters": 5,
+    "battery_pct": 100,
+    "device_timestamp": "2026-12-27T14:16:26.371+00:00",
+    "server_received_at": "2026-12-27T14:16:26.374+00:00"
+  },
+  "recentLogsCount": 30,
+  "phase12BaselineComparison": {
+    "phase12PgMedianMs": 2486,
+    "phase12PgP95Ms": 3748,
+    "phase12PgMaxMs": 16465,
+    "phase12BcMedianMs": 2903,
+    "phase12BcP95Ms": 4222,
+    "phase12BcMaxMs": 6150
+  },
+  "note": "Phase 13 TelemetryService streams LOCATION_UPDATE over pre-warmed WebSocket immediately on each distinct non-stale fix and flushes Postgres immediately on >=2.4s cadence while coalescing <2.4s bursts."
+}

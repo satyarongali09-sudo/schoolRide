@@ -1,6 +1,6 @@
 /**
  * SchoolRide useAuth Hook
- * Exposes authoritative authentication and verified role states to React components.
+ * Clean React hook exposing verified session, active role, and role switching actions.
  */
 
 import { useAuthStore } from '../stores/useAuthStore';
@@ -12,22 +12,23 @@ export const useAuth = () => {
   const activeRole = useAuthStore((state) => state.activeRole);
   const approvedRoles = useAuthStore((state) => state.approvedRoles);
   const membershipStatus = useAuthStore((state) => state.membershipStatus);
+  const isDemoMode = useAuthStore((state) => state.isDemoMode);
   const isLoading = useAuthStore((state) => state.isLoading);
   const isInitialized = useAuthStore((state) => state.isInitialized);
   const error = useAuthStore((state) => state.error);
 
-  const loginWithOtp = useAuthStore((state) => state.loginWithOtp);
   const requestOtp = useAuthStore((state) => state.requestOtp);
+  const loginWithOtp = useAuthStore((state) => state.loginWithOtp);
+  const requestEmailOtp = useAuthStore((state) => state.requestEmailOtp);
+  const requestPasswordReset = useAuthStore((state) => state.requestPasswordReset);
+  const loginWithEmailOtp = useAuthStore((state) => state.loginWithEmailOtp);
+  const loginWithEmail = useAuthStore((state) => state.loginWithEmail);
   const loginWithShiftPin = useAuthStore((state) => state.loginWithShiftPin);
+  const loginDemoRole = useAuthStore((state) => state.loginDemoRole);
   const switchRole = useAuthStore((state) => state.switchRole);
   const refreshMembership = useAuthStore((state) => state.refreshMembership);
   const logout = useAuthStore((state) => state.logout);
   const clearError = useAuthStore((state) => state.clearError);
-
-  const isAuthenticated = !!user || !!session;
-  const isApproved = membershipStatus === 'APPROVED';
-  const isPending = membershipStatus === 'PENDING';
-  const hasMultipleRoles = approvedRoles.length > 1;
 
   return {
     session,
@@ -36,17 +37,20 @@ export const useAuth = () => {
     activeRole,
     approvedRoles,
     membershipStatus,
+    isDemoMode,
+    isAuthenticated: !!user || !!session,
+    hasMultipleRoles: approvedRoles.length > 1,
     isLoading,
     isInitialized,
     error,
-    isAuthenticated,
-    isApproved,
-    isPending,
-    hasMultipleRoles,
-
-    loginWithOtp,
     requestOtp,
+    loginWithOtp,
+    requestEmailOtp,
+    requestPasswordReset,
+    loginWithEmailOtp,
+    loginWithEmail,
     loginWithShiftPin,
+    loginDemoRole,
     switchRole,
     refreshMembership,
     logout,

@@ -1,95 +1,33 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import { Header } from '@/components/layout/Header';
-import { 
-  UserCheck, 
-  Plus, 
-  KeyRound, 
-  Phone, 
-  ShieldCheck, 
-  Calendar, 
-  Bus, 
-  CheckCircle2, 
+import {
+  UserCheck,
+  Plus,
+  KeyRound,
+  Phone,
+  ShieldCheck,
+  Bus,
   Users,
-  RefreshCw
+  RefreshCw,
+  Search,
+  Download,
+  Trash2,
+  X,
 } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
-
-export interface DriverItem {
-  id: string;
-  fullName: string;
-  phone: string;
-  licenseNumber: string;
-  licenseExpiry: string;
-  isBackgroundVerified: boolean;
-  assignedVehiclePlate?: string;
-  assignedRouteName?: string;
-}
-
-export interface AttendantItem {
-  id: string;
-  fullName: string;
-  phone: string;
-  isBackgroundVerified: boolean;
-  assignedRouteName?: string;
-}
-
-const DEFAULT_INITIAL_DRIVERS: DriverItem[] = [
-  {
-    id: 'd-1',
-    fullName: 'Ramesh Kumar',
-    phone: '+919877770001',
-    licenseNumber: 'TS-09-2015-88912',
-    licenseExpiry: '2029-05-14',
-    isBackgroundVerified: true,
-    assignedVehiclePlate: 'TS09UA0001',
-    assignedRouteName: 'Route 101 — Jubilee Hills',
-  },
-  {
-    id: 'd-2',
-    fullName: 'Srinivas Rao',
-    phone: '+919877770002',
-    licenseNumber: 'TS-09-2018-44123',
-    licenseExpiry: '2028-11-20',
-    isBackgroundVerified: true,
-    assignedVehiclePlate: 'TS09UA0002',
-    assignedRouteName: 'Route 102 — Gachibowli',
-  },
-  {
-    id: 'd-3',
-    fullName: 'Mohammed Ali',
-    phone: '+919877770003',
-    licenseNumber: 'TS-09-2019-11234',
-    licenseExpiry: '2027-02-10',
-    isBackgroundVerified: true,
-    assignedVehiclePlate: 'TS09UA0003',
-    assignedRouteName: 'Route 103 — Kondapur',
-  },
-];
-
-const DEFAULT_INITIAL_ATTENDANTS: AttendantItem[] = [
-  {
-    id: 'a-1',
-    fullName: 'Lakshmi Devi',
-    phone: '+919866661111',
-    isBackgroundVerified: true,
-    assignedRouteName: 'Route 101 — Jubilee Hills',
-  },
-  {
-    id: 'a-2',
-    fullName: 'Sunita Bai',
-    phone: '+919866662222',
-    isBackgroundVerified: true,
-    assignedRouteName: 'Route 102 — Gachibowli',
-  },
-];
+import { DriverService, type DriverItem, type AttendantItem } from '@/services';
+import { buildCsvString, triggerCsvDownload, normalizeIndianPhone } from '@/lib/sheet-engine';
+import { ToastBanner, type ToastState } from '@/components/ui/ToastBanner';
 
 export default function DriversPage() {
   const [tab, setTab] = useState<'DRIVERS' | 'ATTENDANTS'>('DRIVERS');
   const [drivers, setDrivers] = useState<DriverItem[]>([]);
   const [attendants, setAttendants] = useState<AttendantItem[]>([]);
+  const [searchTerm, setSearchTerm] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  const [toast, setToast] = useState<ToastState | null>(null);
 
   // Reset PIN modal
   const [isPinModalOpen, setIsPinModalOpen] = useState(false);
@@ -105,154 +43,59 @@ export default function DriversPage() {
   const [crewLicenseExpiry, setCrewLicenseExpiry] = useState('2029-12-31');
   const [crewEmployeeId, setCrewEmployeeId] = useState('');
 
-  useEffect(() => {
-    loadCrew();
+  const loadCrew = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const { drivers: d, attendants: a } = await DriverService.getCrew();
+      setDrivers(d);
+      setAttendants(a);
+    } catch (err) {
+      console.warn('[DriversPage] Failed to load crew:', err);
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
 
-  const loadCrew = async () => {
-    setIsLoading(true);
-    let loadedDrivers: DriverItem[] = [];
-    let loadedAttendants: AttendantItem[] = [];
+  useEffect(() => {
+    loadCrew();
+  }, [loadCrew]);
 
-    // 1. Read from localStorage
-    try {
-      const savedDrivers = localStorage.getItem('schoolride_saved_drivers');
-      if (savedDrivers) loadedDrivers = JSON.parse(savedDrivers);
-      const savedAttendants = localStorage.getItem('schoolride_saved_attendants');
-      if (savedAttendants) loadedAttendants = JSON.parse(savedAttendants);
-    } catch {
-      // storage fallback
-    }
+  const filteredDrivers = drivers.filter((d) => {
+    const q = searchTerm.toLowerCase();
+    return (
+      d.fullName.toLowerCase().includes(q) ||
+      d.phone.toLowerCase().includes(q) ||
+      d.licenseNumber.toLowerCase().includes(q)
+    );
+  });
 
-    // 2. Fetch from Supabase
-    try {
-      const supabase = createClient();
-
-      const { data: dbDrivers } = await supabase
-        .from('drivers')
-        .select(`
-          id,
-          license_number,
-          license_expiry,
-          verification_status,
-          profiles (
-            full_name,
-            phone_number
-          )
-        `);
-
-      if (dbDrivers && dbDrivers.length > 0) {
-        const mappedDrivers: DriverItem[] = dbDrivers.map((d: any) => ({
-          id: d.id,
-          fullName: d.profiles?.full_name || 'Driver',
-          phone: d.profiles?.phone_number || '+919877770000',
-          licenseNumber: d.license_number,
-          licenseExpiry: d.license_expiry,
-          isBackgroundVerified: d.verification_status === 'APPROVED',
-          assignedVehiclePlate: 'TS09UA0001',
-          assignedRouteName: 'Route 101 — Jubilee Hills',
-        }));
-
-        const existingLicense = new Set(mappedDrivers.map(m => m.licenseNumber));
-        const uniqueLocal = loadedDrivers.filter(l => !existingLicense.has(l.licenseNumber));
-        loadedDrivers = [...mappedDrivers, ...uniqueLocal];
-      }
-
-      const { data: dbAttendants } = await supabase
-        .from('attendants')
-        .select(`
-          id,
-          employee_id,
-          verification_status,
-          profiles (
-            full_name,
-            phone_number
-          )
-        `);
-
-      if (dbAttendants && dbAttendants.length > 0) {
-        const mappedAttendants: AttendantItem[] = dbAttendants.map((a: any) => ({
-          id: a.id,
-          fullName: a.profiles?.full_name || 'Attendant',
-          phone: a.profiles?.phone_number || '+919866660000',
-          isBackgroundVerified: a.verification_status === 'APPROVED',
-          assignedRouteName: 'Route 101 — Jubilee Hills',
-        }));
-
-        const existingPhones = new Set(mappedAttendants.map(m => m.phone));
-        const uniqueLocalAttendants = loadedAttendants.filter(l => !existingPhones.has(l.phone));
-        loadedAttendants = [...mappedAttendants, ...uniqueLocalAttendants];
-      }
-    } catch (err) {
-      console.warn('[Crew] Supabase fetch notice:', err);
-    }
-
-    if (loadedDrivers.length === 0) {
-      loadedDrivers = DEFAULT_INITIAL_DRIVERS;
-      try {
-        localStorage.setItem('schoolride_saved_drivers', JSON.stringify(loadedDrivers));
-      } catch {
-        // fallback
-      }
-    }
-
-    if (loadedAttendants.length === 0) {
-      loadedAttendants = DEFAULT_INITIAL_ATTENDANTS;
-      try {
-        localStorage.setItem('schoolride_saved_attendants', JSON.stringify(loadedAttendants));
-      } catch {
-        // fallback
-      }
-    }
-
-    setDrivers(loadedDrivers);
-    setAttendants(loadedAttendants);
-    setIsLoading(false);
-  };
-
-  const persistDrivers = (updated: DriverItem[]) => {
-    setDrivers(updated);
-    try {
-      localStorage.setItem('schoolride_saved_drivers', JSON.stringify(updated));
-    } catch {
-      // fallback
-    }
-  };
-
-  const persistAttendants = (updated: AttendantItem[]) => {
-    setAttendants(updated);
-    try {
-      localStorage.setItem('schoolride_saved_attendants', JSON.stringify(updated));
-    } catch {
-      // fallback
-    }
-  };
+  const filteredAttendants = attendants.filter((a) => {
+    const q = searchTerm.toLowerCase();
+    return (
+      a.fullName.toLowerCase().includes(q) ||
+      a.phone.toLowerCase().includes(q) ||
+      (a.employeeId || '').toLowerCase().includes(q)
+    );
+  });
 
   const handleResetPin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newPin || newPin.length !== 4) {
-      alert('Shift PIN must be exactly 4 digits');
+    if (!newPin || !/^\d{4}$/.test(newPin)) {
+      setToast({ type: 'error', message: 'Shift PIN must be exactly 4 digits.' });
       return;
     }
 
     if (!selectedDriverForPin) return;
-
-    try {
-      const supabase = createClient();
-      // Update shift PIN in Supabase drivers table
-      await supabase
-        .from('drivers')
-        .update({
-          shift_pin_hash: `$2a$10$mock_hash_for_${newPin}`,
-          consecutive_pin_failures: 0,
-          is_locked: false,
-        })
-        .eq('id', selectedDriverForPin.id);
-    } catch (err) {
-      console.warn('[Crew] PIN reset Supabase notice:', err);
-    }
-
-    alert(`4-Digit Shift PIN successfully updated for ${selectedDriverForPin.fullName}`);
+    await DriverService.updateDriverPin(selectedDriverForPin.id, newPin);
+    setDrivers((prev) =>
+      prev.map((d) =>
+        d.id === selectedDriverForPin.id ? { ...d, hasPinConfigured: true } : d
+      )
+    );
+    setToast({
+      type: 'success',
+      message: `4-Digit Shift PIN updated for ${selectedDriverForPin.fullName}.`,
+    });
     setIsPinModalOpen(false);
     setNewPin('');
   };
@@ -261,88 +104,39 @@ export default function DriversPage() {
     e.preventDefault();
     if (!crewFullName || !crewPhone) return;
 
+    const normalizedPhone = normalizeIndianPhone(crewPhone);
+
     if (crewRole === 'DRIVER') {
-      const newDriver: DriverItem = {
-        id: `d-${Date.now()}`,
-        fullName: crewFullName.trim(),
-        phone: crewPhone.trim(),
-        licenseNumber: crewLicense.trim() || `TS-${Date.now().toString().slice(-6)}`,
-        licenseExpiry: crewLicenseExpiry,
-        isBackgroundVerified: true,
-        assignedVehiclePlate: 'TS09UA0001',
-        assignedRouteName: 'Route 101 — Jubilee Hills',
-      };
-
-      // Try creating in Supabase
       try {
-        const supabase = createClient();
-        const { data: orgs } = await supabase.from('organizations').select('id').limit(1);
-        const orgId = orgs?.[0]?.id;
-
-        if (orgId) {
-          const { data: profile } = await supabase
-            .from('profiles')
-            .insert({
-              full_name: newDriver.fullName,
-              phone_number: newDriver.phone,
-            })
-            .select('id')
-            .single();
-
-          if (profile?.id) {
-            await supabase.from('drivers').insert({
-              profile_id: profile.id,
-              organization_id: orgId,
-              license_number: newDriver.licenseNumber,
-              license_expiry: newDriver.licenseExpiry,
-              shift_pin_hash: '$2a$10$default_1234_pin_hash',
-              verification_status: 'APPROVED',
-            });
-          }
-        }
-      } catch (err) {
-        console.warn('[Crew] Supabase add driver notice:', err);
+        const registered = await DriverService.registerDriver({
+          fullName: crewFullName.trim(),
+          phone: normalizedPhone,
+          licenseNumber: crewLicense.trim() || `TS-${Date.now().toString().slice(-6)}`,
+          licenseExpiry: crewLicenseExpiry,
+        });
+        const updated = [registered, ...drivers];
+        setDrivers(updated);
+        DriverService.persistDrivers(updated);
+        setToast({ type: 'success', message: `Registered driver ${registered.fullName}.` });
+      } catch (err: any) {
+        setToast({ type: 'error', message: err.message || 'Failed to register driver.' });
+        return;
       }
-
-      persistDrivers([...drivers, newDriver]);
     } else {
-      const newAttendant: AttendantItem = {
-        id: `a-${Date.now()}`,
-        fullName: crewFullName.trim(),
-        phone: crewPhone.trim(),
-        isBackgroundVerified: true,
-        assignedRouteName: 'Route 101 — Jubilee Hills',
-      };
-
       try {
-        const supabase = createClient();
-        const { data: orgs } = await supabase.from('organizations').select('id').limit(1);
-        const orgId = orgs?.[0]?.id;
-
-        if (orgId) {
-          const { data: profile } = await supabase
-            .from('profiles')
-            .insert({
-              full_name: newAttendant.fullName,
-              phone_number: newAttendant.phone,
-            })
-            .select('id')
-            .single();
-
-          if (profile?.id) {
-            await supabase.from('attendants').insert({
-              profile_id: profile.id,
-              organization_id: orgId,
-              employee_id: crewEmployeeId.trim() || `EMP-${Date.now().toString().slice(-4)}`,
-              verification_status: 'APPROVED',
-            });
-          }
-        }
-      } catch (err) {
-        console.warn('[Crew] Supabase add attendant notice:', err);
+        const registered = await DriverService.registerAttendant({
+          fullName: crewFullName.trim(),
+          phone: normalizedPhone,
+          employeeId: crewEmployeeId.trim(),
+        });
+        const updated = [registered, ...attendants];
+        setAttendants(updated);
+        DriverService.persistAttendants(updated);
+        setToast({ type: 'success', message: `Registered attendant ${registered.fullName}.` });
+      } catch (err: any) {
+        setToast({ type: 'error', message: err.message || 'Failed to register attendant.' });
+        return;
       }
-
-      persistAttendants([...attendants, newAttendant]);
     }
 
     setIsAddCrewModalOpen(false);
@@ -352,22 +146,73 @@ export default function DriversPage() {
     setCrewEmployeeId('');
   };
 
+  const handleDeleteDriver = async (driver: DriverItem) => {
+    await DriverService.deleteDriver(driver.id);
+    setDrivers((prev) => prev.filter((d) => d.id !== driver.id));
+    setToast({ type: 'info', message: `Removed driver ${driver.fullName}.` });
+  };
+
+  const handleDeleteAttendant = async (attendant: AttendantItem) => {
+    await DriverService.deleteAttendant(attendant.id);
+    setAttendants((prev) => prev.filter((a) => a.id !== attendant.id));
+    setToast({ type: 'info', message: `Removed attendant ${attendant.fullName}.` });
+  };
+
+  const handleExportCsv = () => {
+    const rows = [
+      ...drivers.map((d) => ({
+        full_name: d.fullName,
+        phone_number: d.phone,
+        role: 'DRIVER',
+        license_number: d.licenseNumber,
+        license_expiry: d.licenseExpiry,
+        employee_id: '',
+        default_shift_pin: '1234',
+      })),
+      ...attendants.map((a) => ({
+        full_name: a.fullName,
+        phone_number: a.phone,
+        role: 'ATTENDANT',
+        license_number: '',
+        license_expiry: '',
+        employee_id: a.employeeId || '',
+        default_shift_pin: '1234',
+      })),
+    ];
+    triggerCsvDownload(
+      `crew_roster_${new Date().toISOString().slice(0, 10)}.csv`,
+      buildCsvString('drivers', rows)
+    );
+  };
+
   return (
     <div>
       <Header
         title="Transportation Crew & Staff"
         subtitle="Manage licensed drivers, bus attendants, police verification badges, and secure shift PINs"
         actions={
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center flex-wrap gap-2">
             <button
+              type="button"
               onClick={loadCrew}
               className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold rounded-lg transition"
-              title="Refresh roster from database"
             >
-              <RefreshCw className={`w-3.5 h-3.5 text-slate-600 ${isLoading ? 'animate-spin' : ''}`} />
+              <RefreshCw
+                className={`w-3.5 h-3.5 text-slate-600 ${isLoading ? 'animate-spin' : ''}`}
+              />
               <span>Refresh</span>
             </button>
             <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={drivers.length + attendants.length === 0}
+              className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold rounded-lg transition disabled:opacity-40"
+            >
+              <Download className="w-3.5 h-3.5 text-slate-600" />
+              <span>Export CSV</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setIsAddCrewModalOpen(true)}
               className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold rounded-lg transition shadow-sm"
             >
@@ -379,38 +224,57 @@ export default function DriversPage() {
       />
 
       <div className="p-6 space-y-6">
-        {/* Navigation Tabs */}
-        <div className="flex items-center space-x-2 border-b border-slate-200">
-          <button
-            onClick={() => setTab('DRIVERS')}
-            className={`px-4 py-2.5 text-xs font-bold transition flex items-center space-x-2 border-b-2 ${
-              tab === 'DRIVERS'
-                ? 'border-amber-500 text-slate-900'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <UserCheck className="w-4 h-4" />
-            <span>Authorized Drivers ({drivers.length})</span>
-          </button>
+        <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
 
-          <button
-            onClick={() => setTab('ATTENDANTS')}
-            className={`px-4 py-2.5 text-xs font-bold transition flex items-center space-x-2 border-b-2 ${
-              tab === 'ATTENDANTS'
-                ? 'border-amber-500 text-slate-900'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <Users className="w-4 h-4" />
-            <span>Bus Attendants & Escorts ({attendants.length})</span>
-          </button>
+        {/* Navigation Tabs & Search */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-2">
+          <div className="flex items-center space-x-2">
+            <button
+              type="button"
+              onClick={() => setTab('DRIVERS')}
+              className={`px-4 py-2 text-xs font-bold transition flex items-center space-x-2 border-b-2 ${
+                tab === 'DRIVERS'
+                  ? 'border-amber-500 text-slate-900'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <UserCheck className="w-4 h-4" />
+              <span>Authorized Drivers ({drivers.length})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTab('ATTENDANTS')}
+              className={`px-4 py-2 text-xs font-bold transition flex items-center space-x-2 border-b-2 ${
+                tab === 'ATTENDANTS'
+                  ? 'border-amber-500 text-slate-900'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Users className="w-4 h-4" />
+              <span>Bus Attendants &amp; Escorts ({attendants.length})</span>
+            </button>
+          </div>
+
+          <div className="relative w-full sm:w-64">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search name, phone, DL..."
+              className="w-full bg-white border border-slate-200 rounded-lg pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500"
+            />
+          </div>
         </div>
 
         {tab === 'DRIVERS' ? (
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
             <div className="p-4 border-b border-slate-200 flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900">Commercial Drivers Roster</h3>
-              <span className="text-xs text-slate-500">Shared-device shift access governed by 4-digit PIN</span>
+              <span className="text-xs text-slate-500">
+                Shared-device shift access governed by 4-digit PIN
+              </span>
             </div>
 
             <div className="overflow-x-auto">
@@ -420,8 +284,8 @@ export default function DriversPage() {
                     <th className="px-4 py-3">Driver Name</th>
                     <th className="px-4 py-3">Mobile (E.164)</th>
                     <th className="px-4 py-3">Commercial Driving License</th>
-                    <th className="px-4 py-3">Police Verification</th>
-                    <th className="px-4 py-3">Assigned Vehicle & Route</th>
+                    <th className="px-4 py-3">Verification &amp; PIN</th>
+                    <th className="px-4 py-3">Assignment</th>
                     <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -430,17 +294,45 @@ export default function DriversPage() {
                     <tr>
                       <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
                         <RefreshCw className="w-5 h-5 mx-auto animate-spin mb-2 text-amber-500" />
-                        Loading drivers from database...
+                        Loading drivers...
                       </td>
                     </tr>
-                  ) : drivers.length === 0 ? (
+                  ) : filteredDrivers.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
-                        No authorized drivers found. Click &quot;Add Crew Member&quot; to enroll a driver.
+                      <td colSpan={6} className="px-4 py-16 text-center">
+                        <div className="flex flex-col items-center justify-center max-w-sm mx-auto">
+                          <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 mb-3">
+                            <UserCheck className="w-6 h-6 text-slate-400" />
+                          </div>
+                          <h3 className="text-sm font-bold text-slate-900">
+                            No Authorized Drivers Found
+                          </h3>
+                          <p className="text-xs text-slate-500 mt-1">
+                            Add drivers with their commercial license numbers and 4-digit shift PINs.
+                          </p>
+                          <div className="flex items-center gap-2 mt-4">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCrewRole('DRIVER');
+                                setIsAddCrewModalOpen(true);
+                              }}
+                              className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold transition"
+                            >
+                              Add Driver
+                            </button>
+                            <Link
+                              href="/institution/data-center"
+                              className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition"
+                            >
+                              Upload Crew Sheet
+                            </Link>
+                          </div>
+                        </div>
                       </td>
                     </tr>
                   ) : (
-                    drivers.map((driver) => (
+                    filteredDrivers.map((driver) => (
                       <tr key={driver.id} className="hover:bg-slate-50/80 transition">
                         <td className="px-4 py-3.5 font-bold text-slate-900">
                           {driver.fullName}
@@ -452,33 +344,59 @@ export default function DriversPage() {
                           </div>
                         </td>
                         <td className="px-4 py-3.5">
-                          <div className="font-mono font-medium text-slate-800">{driver.licenseNumber}</div>
-                          <div className="text-[11px] text-slate-500">Exp: {driver.licenseExpiry}</div>
+                          <div className="font-mono font-medium text-slate-800">
+                            {driver.licenseNumber}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            Exp: {driver.licenseExpiry}
+                          </div>
                         </td>
                         <td className="px-4 py-3.5">
-                          <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                            <ShieldCheck className="w-3 h-3" />
-                            <span>POLICE VERIFIED</span>
-                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                              <ShieldCheck className="w-3 h-3" />
+                              <span>VERIFIED</span>
+                            </span>
+                            {driver.hasPinConfigured && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-100 text-amber-900">
+                                PIN SET
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="px-4 py-3.5">
                           <div className="flex items-center space-x-1 font-semibold text-slate-900">
                             <Bus className="w-3.5 h-3.5 text-amber-500" />
-                            <span>{driver.assignedVehiclePlate}</span>
+                            <span>{driver.assignedVehiclePlate || 'Ready for Route'}</span>
                           </div>
-                          <div className="text-[11px] text-slate-500">{driver.assignedRouteName}</div>
+                          {driver.assignedRouteName && (
+                            <div className="text-[11px] text-slate-500">
+                              {driver.assignedRouteName}
+                            </div>
+                          )}
                         </td>
                         <td className="px-4 py-3.5 text-right">
-                          <button
-                            onClick={() => {
-                              setSelectedDriverForPin(driver);
-                              setIsPinModalOpen(true);
-                            }}
-                            className="inline-flex items-center space-x-1 text-amber-600 font-bold hover:underline"
-                          >
-                            <KeyRound className="w-3 h-3" />
-                            <span>Reset PIN</span>
-                          </button>
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedDriverForPin(driver);
+                                setIsPinModalOpen(true);
+                              }}
+                              className="inline-flex items-center space-x-1 text-amber-600 font-bold hover:underline"
+                            >
+                              <KeyRound className="w-3 h-3" />
+                              <span>Reset PIN</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteDriver(driver)}
+                              title="Remove driver"
+                              className="p-1.5 rounded hover:bg-rose-50 text-slate-400 hover:text-rose-600"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -490,8 +408,12 @@ export default function DriversPage() {
         ) : (
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
             <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">Bus Attendants & Escorts Roster</h3>
-              <span className="text-xs text-slate-500">Responsible for student boarding & custody verification</span>
+              <h3 className="text-sm font-bold text-slate-900">
+                Bus Attendants &amp; Escorts Roster
+              </h3>
+              <span className="text-xs text-slate-500">
+                Responsible for student boarding &amp; custody verification
+              </span>
             </div>
 
             <div className="overflow-x-auto">
@@ -500,8 +422,8 @@ export default function DriversPage() {
                   <tr>
                     <th className="px-4 py-3">Attendant Name</th>
                     <th className="px-4 py-3">Mobile (E.164)</th>
-                    <th className="px-4 py-3">Police Verification</th>
-                    <th className="px-4 py-3">Assigned Route</th>
+                    <th className="px-4 py-3">Badge / Emp ID</th>
+                    <th className="px-4 py-3">Background Verification</th>
                     <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -510,17 +432,45 @@ export default function DriversPage() {
                     <tr>
                       <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
                         <RefreshCw className="w-5 h-5 mx-auto animate-spin mb-2 text-amber-500" />
-                        Loading attendants from database...
+                        Loading attendants...
                       </td>
                     </tr>
-                  ) : attendants.length === 0 ? (
+                  ) : filteredAttendants.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
-                        No attendants enrolled. Click &quot;Add Crew Member&quot; to enroll an attendant.
+                      <td colSpan={5} className="px-4 py-16 text-center">
+                        <div className="flex flex-col items-center justify-center max-w-sm mx-auto">
+                          <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 mb-3">
+                            <Users className="w-6 h-6 text-slate-400" />
+                          </div>
+                          <h3 className="text-sm font-bold text-slate-900">
+                            No Bus Attendants Enrolled
+                          </h3>
+                          <p className="text-xs text-slate-500 mt-1">
+                            Attendants manage student boarding rosters and verify parent custody handover PINs.
+                          </p>
+                          <div className="flex items-center gap-2 mt-4">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCrewRole('ATTENDANT');
+                                setIsAddCrewModalOpen(true);
+                              }}
+                              className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold transition"
+                            >
+                              Add Attendant
+                            </button>
+                            <Link
+                              href="/institution/data-center"
+                              className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition"
+                            >
+                              Upload Crew Sheet
+                            </Link>
+                          </div>
+                        </div>
                       </td>
                     </tr>
                   ) : (
-                    attendants.map((attendant) => (
+                    filteredAttendants.map((attendant) => (
                       <tr key={attendant.id} className="hover:bg-slate-50/80 transition">
                         <td className="px-4 py-3.5 font-bold text-slate-900">
                           {attendant.fullName}
@@ -531,17 +481,24 @@ export default function DriversPage() {
                             <span>{attendant.phone}</span>
                           </div>
                         </td>
+                        <td className="px-4 py-3.5 font-mono text-slate-600">
+                          {attendant.employeeId || 'EMP-ACTIVE'}
+                        </td>
                         <td className="px-4 py-3.5">
                           <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
                             <ShieldCheck className="w-3 h-3" />
                             <span>BACKGROUND VERIFIED</span>
                           </span>
                         </td>
-                        <td className="px-4 py-3.5 font-medium text-slate-800">
-                          {attendant.assignedRouteName}
-                        </td>
                         <td className="px-4 py-3.5 text-right">
-                          <span className="text-slate-400 font-medium">Assigned</span>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteAttendant(attendant)}
+                            title="Remove attendant"
+                            className="p-1.5 rounded hover:bg-rose-50 text-slate-400 hover:text-rose-600"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </td>
                       </tr>
                     ))
@@ -556,11 +513,15 @@ export default function DriversPage() {
       {/* Add Crew Member Modal */}
       {isAddCrewModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 animate-in fade-in duration-200">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
               <h3 className="font-bold text-base text-slate-900">Add Transport Crew Member</h3>
-              <button onClick={() => setIsAddCrewModalOpen(false)} className="text-slate-400 hover:text-slate-600 text-lg font-bold">
-                &times;
+              <button
+                type="button"
+                onClick={() => setIsAddCrewModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 p-1"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
 
@@ -601,57 +562,65 @@ export default function DriversPage() {
                   value={crewFullName}
                   onChange={(e) => setCrewFullName(e.target.value)}
                   placeholder="e.g. Ramesh Kumar"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs"
                 />
               </div>
 
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Mobile Phone (E.164) *</label>
+                <label className="block font-medium text-slate-700 mb-1">
+                  Mobile Phone (E.164) *
+                </label>
                 <input
                   type="text"
                   required
                   value={crewPhone}
                   onChange={(e) => setCrewPhone(e.target.value)}
                   placeholder="+919877770001"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-mono focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-mono"
                 />
               </div>
 
               {crewRole === 'DRIVER' ? (
                 <>
                   <div>
-                    <label className="block font-medium text-slate-700 mb-1">Commercial Driver License (DL) *</label>
+                    <label className="block font-medium text-slate-700 mb-1">
+                      Commercial Driver License (DL) *
+                    </label>
                     <input
                       type="text"
                       required
                       value={crewLicense}
                       onChange={(e) => setCrewLicense(e.target.value.toUpperCase())}
                       placeholder="e.g. TS-09-2018-44123"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-mono uppercase focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-mono uppercase"
                     />
                   </div>
 
                   <div>
-                    <label className="block font-medium text-slate-700 mb-1">License Expiry Date *</label>
+                    <label className="block font-medium text-slate-700 mb-1">
+                      License Expiry Date *
+                    </label>
                     <input
                       type="date"
                       required
                       value={crewLicenseExpiry}
                       onChange={(e) => setCrewLicenseExpiry(e.target.value)}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-mono focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-mono"
                     />
                   </div>
                 </>
               ) : (
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Employee Badge / ID *</label>
+                  <label className="block font-medium text-slate-700 mb-1">
+                    Employee Badge / ID *
+                  </label>
                   <input
                     type="text"
                     required
                     value={crewEmployeeId}
                     onChange={(e) => setCrewEmployeeId(e.target.value.toUpperCase())}
                     placeholder="e.g. ATT-2026-08"
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-mono uppercase focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-mono uppercase"
                   />
                 </div>
               )}
@@ -679,21 +648,29 @@ export default function DriversPage() {
       {/* Reset PIN Modal */}
       {isPinModalOpen && selectedDriverForPin && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-6 animate-in fade-in duration-200">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-sm w-full p-6">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
               <h3 className="font-bold text-base text-slate-900">Set Driver Shift PIN</h3>
-              <button onClick={() => setIsPinModalOpen(false)} className="text-slate-400 hover:text-slate-600 text-lg font-bold">
-                &times;
+              <button
+                type="button"
+                onClick={() => setIsPinModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 p-1"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
 
             <form onSubmit={handleResetPin} className="space-y-4 text-xs">
               <p className="text-slate-600">
-                Assign a secure 4-digit PIN for <strong>{selectedDriverForPin.fullName}</strong> to authenticate on shared bus tablets.
+                Assign a secure 4-digit PIN for{' '}
+                <strong>{selectedDriverForPin.fullName}</strong> to authenticate on shared bus
+                tablets.
               </p>
 
               <div>
-                <label className="block font-medium text-slate-700 mb-1">4-Digit Shift PIN</label>
+                <label className="block font-medium text-slate-700 mb-1">
+                  4-Digit Shift PIN
+                </label>
                 <input
                   type="password"
                   maxLength={4}
@@ -701,7 +678,7 @@ export default function DriversPage() {
                   value={newPin}
                   onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
                   placeholder="••••"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-center text-lg font-mono tracking-widest focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-center text-lg font-mono tracking-widest"
                 />
               </div>
 

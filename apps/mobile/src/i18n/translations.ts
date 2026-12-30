@@ -1,0 +1,111 @@
+/**
+ * SchoolRide Vernacular Localization Dictionary
+ * Supports English (en), Hindi (hi), and Telugu (te) for Parent, Driver, and Attendant flows.
+ */
+
+export type AppLanguage = 'en' | 'hi' | 'te';
+
+export const LANGUAGE_LABELS: Record<AppLanguage, string> = {
+  en: 'English',
+  hi: 'हिन्दी (Hindi)',
+  te: 'తెలుగు (Telugu)',
+};
+
+export const TRANSLATIONS = {
+  en: {
+    tabHome: 'Home',
+    tabLiveMap: 'Live Map',
+    tabAlerts: 'Alerts',
+    tabFamily: 'Family',
+    trackBusLive: 'Track Bus Live on Map',
+    viewRouteMap: 'View Route & Stop Map',
+    busStopProgress: 'Bus Stop Progress',
+    reportAbsence: 'Report Absence',
+    reportAbsenceDesc: 'Notify driver & attendant',
+    pickupPasscode: 'Pickup Passcode & QR',
+    pickupPasscodeDesc: '4-digit PIN & QR pass',
+    yourStop: 'YOUR STOP',
+    reached: 'Reached',
+    approachingNow: 'Bus approaching now',
+    shareEta: 'Share Live Status',
+    callSchool: 'Call School',
+    stopsReached: 'Stops Reached',
+    approachingSpoken: 'Approaching stop',
+    arrivedSpoken: 'Arrived at stop',
+    gpsLostSpoken: 'GPS signal lost. Keep phone near windshield.',
+    thermalSpoken: 'Device overheating. Move phone away from direct sunlight.',
+    profileTitle: 'Profile & Settings',
+    alertsAudio: 'Alerts & Audio Preferences',
+    safetyPrivacy: 'Safety & Privacy',
+    signOut: 'Sign Out',
+    backToHome: 'Back',
+    outdoorConditions: 'Route Weather & Air Safety',
+    scheduledPickupPrefix: 'Scheduled pickup at',
+  },
+  hi: {
+    tabHome: 'होम',
+    tabLiveMap: 'लाइव मैप',
+    tabAlerts: 'अलर्ट',
+    tabFamily: 'परिवार',
+    trackBusLive: 'मैप पर बस लाइव देखें',
+    viewRouteMap: 'रूट और स्टॉप मैप देखें',
+    busStopProgress: 'बस स्टॉप प्रगति',
+    reportAbsence: 'अवकाश दर्ज करें',
+    reportAbsenceDesc: 'ड्राइवर व अटेंडेंट को सूचित करें',
+    pickupPasscode: 'पिकअप पासकोड और QR',
+    pickupPasscodeDesc: '4-अंकों का PIN व QR पास',
+    yourStop: 'आपका स्टॉप',
+    reached: 'पहुंच गई',
+    approachingNow: 'बस स्टॉप के पास आ रही है',
+    shareEta: 'लाइव स्थिति साझा करें',
+    callSchool: 'स्कूल को कॉल करें',
+    stopsReached: 'स्टॉप पूरे हुए',
+    approachingSpoken: 'अगला स्टॉप आ रहा है',
+    arrivedSpoken: 'बस स्टॉप पर पहुंच गई है',
+    gpsLostSpoken: 'जीपीएस सिग्नल कमजोर है। फोन को विंडशील्ड के पास रखें।',
+    thermalSpoken: 'फोन ज्यादा गर्म हो रहा है। इसे सीधी धूप से हटाएं।',
+    profileTitle: 'प्रोफ़ाइल और सेटिंग्स',
+    alertsAudio: 'अलर्ट और ऑडियो प्राथमिकताएं',
+    safetyPrivacy: 'सुरक्षा और गोपनीयता',
+    signOut: 'साइन आउट',
+    backToHome: 'वापस जाएं',
+    outdoorConditions: 'रूट मौसम और वायु गुणवत्ता',
+    scheduledPickupPrefix: 'निर्धारित पिकअप समय',
+  },
+  te: {
+    tabHome: 'హోమ్',
+    tabLiveMap: 'లైవ్ మ్యాప్',
+    tabAlerts: 'అలర్ట్స్',
+    tabFamily: 'కుటుంబం',
+    trackBusLive: 'మ్యాప్‌లో బస్సును లైవ్ చూడండి',
+    viewRouteMap: 'రూట్ & స్టాప్ మ్యాప్ చూడండి',
+    busStopProgress: 'బస్ స్టాప్ పురోగతి',
+    reportAbsence: 'గైర్హాజరు నివేదించండి',
+    reportAbsenceDesc: 'డ్రైవర్ మరియు అటెండెంట్‌కు తెలియజేయండి',
+    pickupPasscode: 'పికప్ పాస్‌కోడ్ & QR',
+    pickupPasscodeDesc: '4-అంకెల PIN & QR పాస్',
+    yourStop: 'మీ స్టాప్',
+    reached: 'చేరుకుంది',
+    approachingNow: 'బస్సు త్వరలో చేరుకుంటుంది',
+    shareEta: 'లైవ్ స్థితిని షేర్ చేయండి',
+    callSchool: 'స్కూల్‌కు కాల్ చేయండి',
+    stopsReached: 'చేరుకున్న స్టాప్‌లు',
+    approachingSpoken: 'తదుపరి స్టాప్ సమీపిస్తోంది',
+    arrivedSpoken: 'బస్సు స్టాప్‌కు చేరుకుంది',
+    gpsLostSpoken: 'జీపీఎస్ సిగ్నల్ అందడం లేదు. ఫోన్‌ను విండ్‌షీల్డ్ వద్ద ఉంచండి.',
+    thermalSpoken: 'ఫోన్ వేడెక్కుతోంది. ఎండ నుండి పక్కకు పెట్టండి.',
+    profileTitle: 'ప్రొఫైల్ & సెట్టింగ్స్',
+    alertsAudio: 'అలర్ట్‌లు & ఆడియో ప్రాధాన్యతలు',
+    safetyPrivacy: 'భద్రత & గోప్యత',
+    signOut: 'సైన్ అవుట్',
+    backToHome: 'వెనుకకు వెళ్ళండి',
+    outdoorConditions: 'రూట్ వాతావరణం & గాలి నాణ్యత',
+    scheduledPickupPrefix: 'షెడ్యూల్ పికప్ సమయం',
+  },
+} as const;
+
+export type TranslationKey = keyof typeof TRANSLATIONS.en;
+
+export function translate(lang: AppLanguage, key: TranslationKey): string {
+  return TRANSLATIONS[lang]?.[key] || TRANSLATIONS.en[key];
+}

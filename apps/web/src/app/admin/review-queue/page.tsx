@@ -50,19 +50,36 @@ export default function AdminReviewQueuePage() {
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [authStatus, setAuthStatus] = useState<'OK' | 'UNAUTHORIZED' | 'FORBIDDEN'>('OK');
+  const [confirmModal, setConfirmModal] = useState<{
+    registration: Registration;
+    action: 'APPROVE' | 'REJECT';
+  } | null>(null);
+  const [rejectionReason, setRejectionReason] = useState('');
   const [toastMsg, setToastMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const fetchRegistrations = async () => {
     setLoading(true);
     try {
       const res = await fetch('/api/v1/admin/registrations');
+      if (res.status === 401) {
+        setAuthStatus('UNAUTHORIZED');
+        setRegistrations([]);
+        return;
+      }
+      if (res.status === 403) {
+        setAuthStatus('FORBIDDEN');
+        setRegistrations([]);
+        return;
+      }
       const data = await res.json();
       if (data.success) {
+        setAuthStatus('OK');
         setRegistrations(data.registrations || []);
       } else {
         setToastMsg({ type: 'error', text: data.error || 'Failed to fetch registrations' });
       }
-    } catch (err: any) {
+    } catch {
       setToastMsg({ type: 'error', text: 'Network error fetching review queue' });
     } finally {
       setLoading(false);
@@ -73,24 +90,30 @@ export default function AdminReviewQueuePage() {
     fetchRegistrations();
   }, []);
 
-  const handleAction = async (registrationId: string, action: 'APPROVE' | 'REJECT') => {
+  const handleAction = async (registrationId: string, action: 'APPROVE' | 'REJECT', reason?: string) => {
+    if (actionLoading) return;
     setActionLoading(registrationId);
     setToastMsg(null);
     try {
       const res = await fetch('/api/v1/admin/registrations', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ registrationId, action }),
+        body: JSON.stringify({
+          registrationId,
+          action,
+          ...(action === 'REJECT' && reason?.trim() ? { rejectionReason: reason.trim() } : {}),
+        }),
       });
       const data = await res.json();
       if (data.success) {
         setToastMsg({ type: 'success', text: data.message });
-        // Refresh local list
+        setConfirmModal(null);
+        setRejectionReason('');
         fetchRegistrations();
       } else {
         setToastMsg({ type: 'error', text: data.error || 'Failed to process action' });
       }
-    } catch (err) {
+    } catch {
       setToastMsg({ type: 'error', text: 'Error submitting action' });
     } finally {
       setActionLoading(null);
@@ -234,9 +257,49 @@ export default function AdminReviewQueuePage() {
 
         {/* Registrations List */}
         {loading ? (
-          <div className="p-12 text-center text-slate-400 text-xs flex items-center justify-center gap-2">
-            <RefreshCw className="w-4 h-4 animate-spin text-amber-400" />
-            <span>Loading institutional applications...</span>
+          <div className="space-y-4" aria-busy="true" aria-label="Loading institutional applications">
+            {[1, 2].map((idx) => (
+              <div key={idx} className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-4 animate-pulse">
+                <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+                  <div className="flex items-center space-x-3">
+                    <div className="w-10 h-10 rounded-xl bg-slate-800" />
+                    <div className="space-y-2">
+                      <div className="h-4 w-52 rounded bg-slate-800" />
+                      <div className="h-3 w-36 rounded bg-slate-800/80" />
+                    </div>
+                  </div>
+                  <div className="h-6 w-28 rounded-full bg-slate-800" />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+                  <div className="h-10 rounded bg-slate-800/70" />
+                  <div className="h-10 rounded bg-slate-800/70" />
+                  <div className="h-10 rounded bg-slate-800/70" />
+                  <div className="h-10 rounded bg-slate-800/70" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : authStatus !== 'OK' ? (
+          <div className="p-12 text-center rounded-2xl bg-slate-900/60 border border-amber-500/30 space-y-3">
+            <ShieldCheck className="w-10 h-10 mx-auto text-amber-400" />
+            <h2 className="text-lg font-bold text-white">
+              {authStatus === 'UNAUTHORIZED'
+                ? 'Super Admin Sign-In Required'
+                : 'Access Restricted'}
+            </h2>
+            <p className="text-xs text-slate-400 max-w-md mx-auto">
+              {authStatus === 'UNAUTHORIZED'
+                ? 'You must sign in with an authorized SchoolRide SUPER_ADMIN account to review institutional registrations.'
+                : 'Your signed-in account does not hold the SUPER_ADMIN role required to view or modify institutional approvals.'}
+            </p>
+            <div className="pt-2">
+              <Link
+                href="/institution/login"
+                className="inline-flex items-center px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition"
+              >
+                Go to Portal Sign-In →
+              </Link>
+            </div>
           </div>
         ) : filtered.length === 0 ? (
           <div className="p-12 text-center rounded-2xl bg-slate-900/40 border border-slate-800 text-slate-400 space-y-2">
@@ -357,16 +420,22 @@ export default function AdminReviewQueuePage() {
                     {item.status === 'PENDING_APPROVAL' && (
                       <>
                         <button
-                          onClick={() => handleAction(item.id, 'APPROVE')}
-                          disabled={actionLoading === item.id}
+                          onClick={() => {
+                            setRejectionReason('');
+                            setConfirmModal({ registration: item, action: 'APPROVE' });
+                          }}
+                          disabled={actionLoading !== null}
                           className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-md transition disabled:opacity-50"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>Approve &amp; Activate Tenant</span>
                         </button>
                         <button
-                          onClick={() => handleAction(item.id, 'REJECT')}
-                          disabled={actionLoading === item.id}
+                          onClick={() => {
+                            setRejectionReason('');
+                            setConfirmModal({ registration: item, action: 'REJECT' });
+                          }}
+                          disabled={actionLoading !== null}
                           className="px-3 py-1.5 rounded-lg bg-red-950 hover:bg-red-900 text-red-300 border border-red-800 font-semibold text-xs flex items-center gap-1.5 transition disabled:opacity-50"
                         >
                           <XCircle className="w-3.5 h-3.5" />
@@ -377,9 +446,12 @@ export default function AdminReviewQueuePage() {
 
                     {item.status === 'ACTIVE' && (
                       <button
-                        onClick={() => handleAction(item.id, 'REJECT')}
-                        disabled={actionLoading === item.id}
-                        className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-red-950 text-slate-400 hover:text-red-300 text-xs transition"
+                        onClick={() => {
+                          setRejectionReason('');
+                          setConfirmModal({ registration: item, action: 'REJECT' });
+                        }}
+                        disabled={actionLoading !== null}
+                        className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-red-950 text-slate-400 hover:text-red-300 text-xs transition disabled:opacity-50"
                       >
                         Suspend Access
                       </button>
@@ -387,9 +459,12 @@ export default function AdminReviewQueuePage() {
 
                     {item.status === 'SUSPENDED' && (
                       <button
-                        onClick={() => handleAction(item.id, 'APPROVE')}
-                        disabled={actionLoading === item.id}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition"
+                        onClick={() => {
+                          setRejectionReason('');
+                          setConfirmModal({ registration: item, action: 'APPROVE' });
+                        }}
+                        disabled={actionLoading !== null}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition disabled:opacity-50"
                       >
                         Re-Activate Tenant
                       </button>
@@ -401,6 +476,71 @@ export default function AdminReviewQueuePage() {
           </div>
         )}
       </main>
+
+      {confirmModal && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="review-confirm-title"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 p-6 space-y-4 shadow-2xl">
+            <h3 id="review-confirm-title" className="text-base font-bold text-white">
+              {confirmModal.action === 'APPROVE'
+                ? 'Confirm Tenant Activation'
+                : 'Confirm Rejection / Suspension'}
+            </h3>
+            <p className="text-xs text-slate-300">
+              {confirmModal.action === 'APPROVE'
+                ? `Approve and activate "${confirmModal.registration.institution_name}"? Administrators will immediately gain portal access.`
+                : `Reject or suspend "${confirmModal.registration.institution_name}"? Active administrative access will be blocked.`}
+            </p>
+            {confirmModal.action === 'REJECT' && (
+              <div className="space-y-1">
+                <label htmlFor="rejection-reason" className="block text-[11px] font-semibold text-slate-400">
+                  Rejection Reason (optional)
+                </label>
+                <textarea
+                  id="rejection-reason"
+                  rows={3}
+                  value={rejectionReason}
+                  onChange={(e) => setRejectionReason(e.target.value)}
+                  placeholder="Provide verification notes..."
+                  className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+            )}
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={actionLoading !== null}
+                onClick={() => setConfirmModal(null)}
+                className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={actionLoading !== null}
+                onClick={() =>
+                  handleAction(confirmModal.registration.id, confirmModal.action, rejectionReason)
+                }
+                className={`px-4 py-2 rounded-lg text-xs font-bold transition disabled:opacity-50 ${
+                  confirmModal.action === 'APPROVE'
+                    ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                    : 'bg-red-600 hover:bg-red-500 text-white'
+                }`}
+              >
+                {actionLoading === confirmModal.registration.id
+                  ? 'Processing...'
+                  : confirmModal.action === 'APPROVE'
+                  ? 'Confirm Approve'
+                  : 'Confirm Reject'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,0 +1,32 @@
+name: Web Dashboard CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  verify-web:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build shared workspace packages & Next.js dashboard
+        run: npx turbo run build --filter=@schoolride/web
+
+      - name: Typecheck web dashboard
+        run: npm --workspace=@schoolride/web run typecheck
+
+      - name: Run domain & spreadsheet unit tests
+        run: node --test tests/admin/*.test.mjs

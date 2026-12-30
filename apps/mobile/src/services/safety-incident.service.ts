@@ -1,5 +1,6 @@
 import { PreTripSafetyCheckSchema } from '@schoolride/validators';
 import { offlineQueue } from './offline-queue.service';
+import { demoBusService } from './demo-bus.service';
 import type { PreTripChecklistState } from '../types';
 
 class SafetyIncidentService {
@@ -8,14 +9,28 @@ class SafetyIncidentService {
     emergencyExitChecked: false,
     firstAidKitChecked: false,
     fireExtinguisherChecked: false,
+    odometerKm: '',
   };
+
+  private isDemoMode = false;
+
+  public setDemoMode(enabled: boolean): void {
+    this.isDemoMode = enabled;
+  }
 
   public getChecklist(): PreTripChecklistState {
     return { ...this.checklist };
   }
 
-  public setChecklistItem(key: keyof Omit<PreTripChecklistState, 'completedAt'>, value: boolean) {
+  public setChecklistItem(
+    key: keyof Omit<PreTripChecklistState, 'completedAt' | 'odometerKm'>,
+    value: boolean
+  ): void {
     this.checklist[key] = value;
+  }
+
+  public setOdometer(km: string): void {
+    this.checklist.odometerKm = km;
   }
 
   public submitChecklist(tripId: string): { success: boolean; message: string } {
@@ -35,7 +50,6 @@ class SafetyIncidentService {
 
     this.checklist.completedAt = new Date().toISOString();
 
-    // Enqueue pre-trip verification event
     offlineQueue.enqueue('PRE_TRIP', tripId, {
       ...this.checklist,
       verifiedByDriver: true,
@@ -54,37 +68,50 @@ class SafetyIncidentService {
     );
   }
 
-  public resetChecklist() {
+  public resetChecklist(): void {
     this.checklist = {
       brakesChecked: false,
       emergencyExitChecked: false,
       firstAidKitChecked: false,
       fireExtinguisherChecked: false,
+      odometerKm: '',
     };
   }
 
-  public triggerSos(tripId: string, currentCoord: { lat: number; lng: number }): { success: boolean; message: string } {
+  public triggerSos(
+    tripId: string,
+    currentCoord: { lat: number; lng: number }
+  ): { success: boolean; message: string } {
     offlineQueue.enqueue('INCIDENT', tripId, {
-      category: 'SOS_EMERGENCY',
+      category: 'SOS',
       severity: 'CRITICAL',
       location: currentCoord,
       description: 'DRIVER TRIGGERED EMERGENCY SOS BUTTON FROM CABIN',
       dispatchedAt: new Date().toISOString(),
     });
 
+    if (this.isDemoMode) {
+      demoBusService.pushNotification(
+        'EMERGENCY SOS ALERT',
+        `Cabin SOS triggered at (${currentCoord.lat.toFixed(4)}, ${currentCoord.lng.toFixed(4)}). Dispatch alerted.`,
+        'EMERGENCY'
+      );
+    }
+
     return {
       success: true,
-      message: 'SOS ALERT DISPATCHED to School Transport Operations Control Centre and Police Emergency Services.',
+      message: 'SOS ALERT DISPATCHED to School Transport Operations Control Centre and Emergency Services.',
     };
   }
 
   public reportIncident(
     tripId: string,
-    category: 'MEDICAL' | 'BEHAVIORAL' | 'MECHANICAL' | 'TRAFFIC_DELAY',
+    category: 'MEDICAL_EMERGENCY' | 'BREAKDOWN' | 'TRAFFIC_DELAY' | 'DETOUR' | 'ACCIDENT',
     severity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL',
     description: string,
-    studentId?: string
-  ) {
+    studentId?: string,
+    coords?: { lat: number; lng: number }
+  ): { success: boolean; message: string } {
     offlineQueue.enqueue(
       'INCIDENT',
       tripId,
@@ -93,10 +120,19 @@ class SafetyIncidentService {
         severity,
         description,
         studentId,
+        location: coords,
         reportedAt: new Date().toISOString(),
       },
       studentId
     );
+
+    if (this.isDemoMode) {
+      demoBusService.pushNotification(
+        `Transit Update: ${category.replace('_', ' ')}`,
+        description,
+        severity === 'CRITICAL' ? 'EMERGENCY' : 'ANNOUNCEMENT'
+      );
+    }
 
     return { success: true, message: 'Incident report logged and synchronized.' };
   }

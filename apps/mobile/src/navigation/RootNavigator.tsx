@@ -5,23 +5,34 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
+import {
+  View,
+  StyleSheet,
+  ActivityIndicator,
+  Image,
+} from 'react-native';
+import { Text } from '../components/ChalkText';
 import { useAuthStore } from '../stores/useAuthStore';
+import * as Notifications from 'expo-notifications';
 import { AuthNavigator } from './AuthNavigator';
 import { DriverNavigator } from './DriverNavigator';
 import { AttendantNavigator } from './AttendantNavigator';
 import { ParentNavigator } from './ParentNavigator';
 import { PendingApprovalScreen } from '../screens/auth/PendingApprovalScreen';
 import { RoleSelectScreen } from '../screens/auth/RoleSelectScreen';
+import { PermissionsOnboardingModal } from '../components/PermissionsOnboardingModal';
+import { notificationService } from '../services/notification.service';
 import { colors, spacing, typography } from '../theme';
 
 export const RootNavigator: React.FC = () => {
   const isInitialized = useAuthStore((state) => state.isInitialized);
   const user = useAuthStore((state) => state.user);
   const session = useAuthStore((state) => state.session);
+  const membership = useAuthStore((state) => state.membership);
   const membershipStatus = useAuthStore((state) => state.membershipStatus);
   const activeRole = useAuthStore((state) => state.activeRole);
   const approvedRoles = useAuthStore((state) => state.approvedRoles);
+  const isDemoMode = useAuthStore((state) => state.isDemoMode);
   const initializeAuth = useAuthStore((state) => state.initializeAuth);
 
   const [isSwitchingRole, setIsSwitchingRole] = useState(false);
@@ -30,10 +41,39 @@ export const RootNavigator: React.FC = () => {
     initializeAuth();
   }, [initializeAuth]);
 
+  const profileId = user?.id || membership?.profileId || '';
+
+  useEffect(() => {
+    if (!profileId || isDemoMode || membershipStatus !== 'APPROVED') return;
+    return notificationService.subscribeToRealtimeNotifications(profileId);
+  }, [profileId, isDemoMode, membershipStatus]);
+
+  useEffect(() => {
+    let sub: { remove: () => void } | undefined;
+    try {
+      sub = Notifications.addNotificationResponseReceivedListener(() => {
+        // Notification tap received; role navigator remains active and refreshed via realtime listener.
+      });
+    } catch {
+      // Safe no-op in headless/test environments
+    }
+    return () => {
+      sub?.remove();
+    };
+  }, []);
+
   // 1. Initializing Native Security State
   if (!isInitialized) {
     return (
       <View style={styles.splashContainer}>
+        <View style={styles.splashCrest}>
+          <Image
+            source={require('../../assets/icon.png')}
+            style={styles.splashLogo}
+            resizeMode="contain"
+            accessibilityLabel="SchoolRide Bus Crest"
+          />
+        </View>
         <Text style={styles.splashBrand}>SCHOOLRIDE</Text>
         <Text style={styles.splashSubtitle}>Transportation Management & Intelligence</Text>
         <ActivityIndicator size="large" color={colors.primary} style={styles.spinner} />
@@ -71,25 +111,28 @@ export const RootNavigator: React.FC = () => {
   // 5. Role-Specific Isolated Experiences
   if (activeRole === 'DRIVER') {
     return (
-      <DriverNavigator
-        onRoleSwitch={() => setIsSwitchingRole(true)}
-      />
+      <>
+        <DriverNavigator onRoleSwitch={() => setIsSwitchingRole(true)} />
+        <PermissionsOnboardingModal profileId={profileId} role="DRIVER" isDemoMode={isDemoMode} />
+      </>
     );
   }
 
   if (activeRole === 'ATTENDANT') {
     return (
-      <AttendantNavigator
-        onRoleSwitch={() => setIsSwitchingRole(true)}
-      />
+      <>
+        <AttendantNavigator onRoleSwitch={() => setIsSwitchingRole(true)} />
+        <PermissionsOnboardingModal profileId={profileId} role="ATTENDANT" isDemoMode={isDemoMode} />
+      </>
     );
   }
 
   if (activeRole === 'PARENT') {
     return (
-      <ParentNavigator
-        onRoleSwitch={() => setIsSwitchingRole(true)}
-      />
+      <>
+        <ParentNavigator onRoleSwitch={() => setIsSwitchingRole(true)} />
+        <PermissionsOnboardingModal profileId={profileId} role="PARENT" isDemoMode={isDemoMode} />
+      </>
     );
   }
 
@@ -109,9 +152,30 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: spacing.xl,
   },
+  splashCrest: {
+    width: 96,
+    height: 96,
+    borderRadius: 24,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: spacing.lg,
+    overflow: 'hidden',
+    shadowColor: colors.textPrimary,
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 2,
+  },
+  splashLogo: {
+    width: 88,
+    height: 88,
+  },
   splashBrand: {
     ...typography.variants.brandHeader,
-    color: colors.primary,
+    color: colors.textPrimary,
     fontSize: 32,
     letterSpacing: 3,
   },

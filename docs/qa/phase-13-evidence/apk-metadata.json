@@ -1,0 +1,32 @@
+﻿{
+    "generatedAt":  "2026-12-27T14:11:26.6322541Z",
+    "apkPath":  "release/qa-candidate/SchoolRide-Android-QA.apk",
+    "phase11BackupPath":  "release/qa-candidate/SchoolRide-Android-QA-Phase11.apk",
+    "phase11BackupSha256":  "5322FD18BE5503A8789C31384A5FD854D785833F6873A24867B005881FD412B5",
+    "phase13PreA11yBackupPath":  "release/qa-candidate/SchoolRide-Android-QA-Phase13-pre-a11y.apk",
+    "phase13PreA11yBackupSha256":  "22062C6D200EA9E60864864A5C52CAFCEBEEADF2F369D22DC52DB52F5B6E9C04",
+    "fileSizeBytes":  59948719,
+    "sha256":  "1062F186689C1DC62690143E5801F3D4330909595F8770D215D0E9BED2478709",
+    "differsFromPhase11":  true,
+    "differsFromPreA11y":  true,
+    "packageName":  "in.schoolride.app",
+    "versionName":  "1.0.0",
+    "versionCode":  "1",
+    "minSdkVersion":  "24",
+    "targetSdkVersion":  "36",
+    "compileSdkVersion":  "37",
+    "abis":  [
+                 "arm64-v8a",
+                 "x86_64"
+             ],
+    "hasJsBundle":  true,
+    "hasArm64ReactNative":  true,
+    "hasX86_64ReactNative":  true,
+    "signatureType":  "DEBUG_SIGNED_QA_CANDIDATE",
+    "signerDn":  "CN=Android Debug, OU=Android, O=Unknown, L=Unknown, ST=Unknown, C=US",
+    "signerCertSha256":  "fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c",
+    "apksignerExitCode":  0,
+    "apksignerVerified":  true,
+    "buildToolsUsed":  "37.0.0",
+    "nDriveUnmapped":  true
+}

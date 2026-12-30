@@ -28,3 +28,4 @@ __exportStar(require("./telemetry.js"), exports);
 __exportStar(require("./absence.js"), exports);
 __exportStar(require("./incident.js"), exports);
 __exportStar(require("./api.js"), exports);
+__exportStar(require("./design-system.js"), exports);

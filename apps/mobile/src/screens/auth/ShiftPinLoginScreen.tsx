@@ -1,12 +1,19 @@
 /**
  * SchoolRide Shift PIN Login Screen
- * Allows authorized fleet drivers to authenticate on shared vehicle tablets
- * via a 4-digit PIN linked to their registered phone number.
- * REMOVED: Arbitrary role toggle buttons (role is verified on backend).
+ * Fast 4-digit PIN access for authorized fleet drivers on shared bus tablets.
+ * Enforces server-side 5-failure lockout via verify_driver_shift_pin RPC.
  */
 
 import React, { useState } from 'react';
-import { View, Text, TextInput, StyleSheet, SafeAreaView, KeyboardAvoidingView, Platform } from 'react-native';
+import {
+  View,
+  StyleSheet,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
+import { Text, TextInput } from '../../components/ChalkText';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../hooks/useAuth';
 import { BigButton } from '../../components/BigButton';
 import { colors, spacing, radii, typography, layout } from '../../theme';
@@ -24,7 +31,7 @@ export const ShiftPinLoginScreen: React.FC<ShiftPinLoginScreenProps> = ({
   const { loginWithShiftPin, isLoading, error: authError, clearError } = useAuth();
 
   const [phone, setPhone] = useState('+919877770001');
-  const [pin, setPin] = useState('1234');
+  const [pin, setPin] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -63,14 +70,18 @@ export const ShiftPinLoginScreen: React.FC<ShiftPinLoginScreenProps> = ({
         style={styles.inner}
       >
         <View style={styles.header}>
+          <View style={styles.badgeIcon}>
+            <Ionicons name="keypad" size={26} color={colors.textInverse} />
+          </View>
           <Text style={styles.title}>Daily Shift Unlock</Text>
-          <Text style={styles.subtitle}>Fast 4-digit PIN access for authorized fleet tablet</Text>
+          <Text style={styles.subtitle}>Fast 4-digit PIN access for shared bus tablet</Text>
         </View>
 
         <View style={styles.card}>
           {displayError && (
             <View style={styles.errorBox}>
-              <Text style={styles.errorText}>⚠️ {displayError}</Text>
+              <Ionicons name="alert-circle" size={16} color={colors.dangerLight} />
+              <Text style={styles.errorText}>{displayError}</Text>
             </View>
           )}
 
@@ -82,7 +93,7 @@ export const ShiftPinLoginScreen: React.FC<ShiftPinLoginScreenProps> = ({
               setPhone(text);
               if (localError) setLocalError(null);
             }}
-            placeholder="+919876543210"
+            placeholder="+919877770001"
             placeholderTextColor={colors.textMuted}
             keyboardType="phone-pad"
             editable={!submitting && !isLoading}
@@ -104,15 +115,25 @@ export const ShiftPinLoginScreen: React.FC<ShiftPinLoginScreenProps> = ({
             editable={!submitting && !isLoading}
           />
 
+          <View style={styles.securityNote}>
+            <Ionicons name="shield-checkmark-outline" size={14} color={colors.textMuted} />
+            <Text style={styles.securityNoteText}>
+              5 consecutive failed attempts will lock this account until school dispatch unlocks it.
+            </Text>
+          </View>
+
           <BigButton
             title={submitting || isLoading ? 'Verifying PIN...' : 'Start Daily Shift'}
+            icon="lock-open-outline"
             onPress={handleVerifyPin}
             loading={submitting || isLoading}
           />
 
           <BigButton
-            title="Use Phone SMS OTP Instead"
+            title="Back to Phone / Email Login"
+            icon="arrow-back-outline"
             variant="secondary"
+            compact
             onPress={onBackToPhoneOtp}
             disabled={submitting || isLoading}
           />
@@ -123,23 +144,22 @@ export const ShiftPinLoginScreen: React.FC<ShiftPinLoginScreenProps> = ({
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  inner: {
-    flex: 1,
+  container: { flex: 1, backgroundColor: colors.background },
+  inner: { flex: 1, justifyContent: 'center', padding: spacing.xl },
+  header: { alignItems: 'center', marginBottom: spacing.xl },
+  badgeIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: radii.lg,
+    backgroundColor: colors.primary,
     justifyContent: 'center',
-    padding: spacing.xl,
-  },
-  header: {
     alignItems: 'center',
-    marginBottom: spacing.xxl,
+    marginBottom: spacing.sm,
   },
   title: {
     fontSize: typography.fontSize.titleLg,
     fontWeight: typography.fontWeight.heavy,
-    color: colors.primary,
+    color: colors.primaryLight,
   },
   subtitle: {
     fontSize: typography.fontSize.caption + 1,
@@ -177,7 +197,21 @@ const styles = StyleSheet.create({
     letterSpacing: 12,
     fontWeight: typography.fontWeight.black,
   },
+  securityNote: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: spacing.md,
+  },
+  securityNoteText: {
+    flex: 1,
+    color: colors.textMuted,
+    fontSize: typography.fontSize.caption,
+  },
   errorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     backgroundColor: colors.dangerBackground,
     padding: spacing.md,
     borderRadius: radii.sm,
@@ -186,6 +220,7 @@ const styles = StyleSheet.create({
     borderColor: colors.danger,
   },
   errorText: {
+    flex: 1,
     color: colors.dangerLight,
     fontSize: typography.fontSize.bodySm,
     fontWeight: typography.fontWeight.semibold,

@@ -1,12 +1,40 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Alert, SafeAreaView } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  View,
+  StyleSheet,
+  ScrollView,
+  Alert,
+  AppState,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Text } from '../../components/ChalkText';
+import { Ionicons } from '@expo/vector-icons';
+import { useAuth } from '../../hooks/useAuth';
 import { Header } from '../../components/Header';
+import { OfflineBanner } from '../../components/OfflineBanner';
 import { BigButton } from '../../components/BigButton';
 import { DrivingLockoutOverlay } from '../../components/DrivingLockoutOverlay';
-import { locationService } from '../../services/location.service';
+import { SchoolBusLiveMap } from '../../components/SchoolBusLiveMap';
+import { DriverIncidentModal } from './DriverIncidentModal';
+import { usePreferencesStore } from '../../stores/usePreferencesStore';
+import { classifyLocationFailure, locationService } from '../../services/location.service';
+import { permissionsService } from '../../services/permissions.service';
 import { telemetryService } from '../../services/telemetry.service';
+import { tripService } from '../../services/trip.service';
+import { freeApisService } from '../../services/free-apis.service';
 import { safetyIncidentService } from '../../services/safety-incident.service';
-import type { GPSStatus } from '../../types';
+import { studentBoardingService } from '../../services/student-boarding.service';
+import { DEMO_STOPS, DEMO_TRIP_ID } from '../../services/demo-bus.service';
+import { colors, radii, spacing, typography } from '../../theme';
+import { formatSqlTime } from '../../utilities/formatters';
+import type {
+  GPSFailureCode,
+  GPSStatus,
+  LatLng,
+  RouteStopInfo,
+  StopArrivalStatus,
+  TripStopArrival,
+} from '../../types';
 
 interface ActiveTripScreenProps {
   onCompleteTrip: () => void;
@@ -14,83 +42,326 @@ interface ActiveTripScreenProps {
   onRoleSwitch?: () => void;
 }
 
-const STOPS = [
-  { id: 'st-1', name: 'Road No. 10 Junction', eta: '07:15', status: 'COMPLETED' },
-  { id: 'st-2', name: 'Journalist Colony', eta: '07:25', status: 'NEXT' },
-  { id: 'st-3', name: 'Road No. 36 Circle', eta: '07:38', status: 'PENDING' },
-  { id: 'st-4', name: 'DPS Madhapur Campus Gate 2', eta: '08:00', status: 'PENDING' },
-];
-
 export const ActiveTripScreen: React.FC<ActiveTripScreenProps> = ({
   onCompleteTrip,
   onLogout,
   onRoleSwitch,
 }) => {
+  const { isDemoMode } = useAuth();
+  const cachedTrip = tripService.getCachedActiveTrip();
+  const tripId = cachedTrip?.id || DEMO_TRIP_ID;
+  const stops: RouteStopInfo[] = cachedTrip?.stops?.length ? cachedTrip.stops : DEMO_STOPS;
+
   const [gpsStatus, setGpsStatus] = useState<GPSStatus>(locationService.getStatus());
-  const [currentStopIndex, setCurrentStopIndex] = useState(1); // 0-based; index 1 is next
-  const tripId = 'trip-active-001';
+  const [gpsError, setGpsError] = useState<string | null>(null);
+  const [gpsFailureCode, setGpsFailureCode] = useState<GPSFailureCode | null>(null);
+  const [gpsSettingsTarget, setGpsSettingsTarget] = useState<'LOCATION_SETTINGS' | 'APP_SETTINGS'>('LOCATION_SETTINGS');
+  const [retryingGps, setRetryingGps] = useState(false);
+  const [polyline, setPolyline] = useState<LatLng[]>([]);
+  const [stopArrivals, setStopArrivals] = useState<Record<string, TripStopArrival>>(
+    cachedTrip?.stopArrivals || {}
+  );
+  const [currentStopIndex, setCurrentStopIndex] = useState(0);
+  const [simulatingRoute, setSimulatingRoute] = useState(false);
+  const [incidentVisible, setIncidentVisible] = useState(false);
+  const spokenAudioCues = usePreferencesStore((s) => s.spokenAudioCues);
+  const setSpokenAudioCues = usePreferencesStore((s) => s.setSpokenAudioCues);
+
+  const stopsRef = useRef(stops);
+  stopsRef.current = stops;
+
+  const applyTrackingResult = useCallback(
+    (res: {
+      mode: 'HARDWARE_FGS' | 'SIMULATED' | 'UNAVAILABLE';
+      error?: string;
+      failureCode?: GPSFailureCode;
+      settingsTarget?: 'LOCATION_SETTINGS' | 'APP_SETTINGS';
+    }) => {
+      if (res.mode === 'UNAVAILABLE') {
+        const classified = classifyLocationFailure(res.error);
+        setGpsFailureCode(res.failureCode || classified.failureCode);
+        setGpsSettingsTarget(res.settingsTarget || classified.settingsTarget);
+        setGpsError(res.error || classified.message);
+      } else {
+        setGpsError(null);
+        setGpsFailureCode(null);
+      }
+    },
+    []
+  );
+
+  const handleRetryGps = useCallback(async () => {
+    setRetryingGps(true);
+    try {
+      const res = await locationService.recheckOrRetryTracking(tripId, stopsRef.current);
+      applyTrackingResult(res);
+    } finally {
+      setRetryingGps(false);
+    }
+  }, [tripId, applyTrackingResult]);
 
   useEffect(() => {
-    // Start continuous Android foreground service tracking
-    locationService.startTracking(tripId);
+    let mounted = true;
+    telemetryService.prewarmChannel(tripId);
 
-    const unsub = locationService.subscribe((status) => {
+    freeApisService
+      .fetchOsrmRoute(stops.map((s) => ({ latitude: s.latitude, longitude: s.longitude })))
+      .then((res) => {
+        if (mounted) setPolyline(res.coordinates);
+      });
+
+    locationService.startTracking(tripId, stops).then((res) => {
+      if (!mounted) return;
+      applyTrackingResult(res);
+    });
+
+    const unsubLoc = locationService.subscribe((status) => {
+      if (!mounted) return;
       setGpsStatus(status);
+      if (status.isTracking && status.lastFixTime && !status.isStale) {
+        setGpsError(null);
+        setGpsFailureCode(null);
+      } else if (status.failureMessage) {
+        setGpsError(status.failureMessage);
+        setGpsFailureCode(status.failureCode || null);
+      }
       telemetryService.recordPoint(status, tripId);
     });
 
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active' && mounted) {
+        locationService.recheckOrRetryTracking(tripId, stopsRef.current).then((res) => {
+          if (mounted) applyTrackingResult(res);
+        });
+      }
+    });
+
+    const unsubGeo = locationService.subscribeGeofence((transition) => {
+      if (!mounted) return;
+      setStopArrivals((prev) => ({
+        ...prev,
+        [transition.stop.id]: {
+          routeStopId: transition.stop.id,
+          status: transition.status,
+          reachedAt: new Date().toISOString(),
+        },
+      }));
+      tripService.recordStopEvent(tripId, transition.stop, transition.status, {
+        latitude: transition.stop.latitude,
+        longitude: transition.stop.longitude,
+      });
+      if (transition.status === 'ARRIVED') {
+        const idx = stopsRef.current.findIndex((s) => s.id === transition.stop.id);
+        if (idx >= 0 && idx + 1 < stopsRef.current.length) {
+          setCurrentStopIndex(idx + 1);
+        }
+      }
+    });
+
     return () => {
-      unsub();
+      mounted = false;
+      appStateSub.remove();
+      unsubLoc();
+      unsubGeo();
+      telemetryService.flush(tripId, locationService.getStatus().batteryPct).catch(() => {});
+      telemetryService.releaseTripChannel(tripId);
       locationService.stopTracking();
     };
-  }, []);
+  }, [tripId, applyTrackingResult]);
 
-  const handleNextStop = () => {
-    if (currentStopIndex < STOPS.length - 1) {
-      setCurrentStopIndex((prev) => prev + 1);
+  const handleManualStopArrive = async (stop: RouteStopInfo, idx: number) => {
+    const status: StopArrivalStatus = 'ARRIVED';
+    setStopArrivals((prev) => ({
+      ...prev,
+      [stop.id]: {
+        routeStopId: stop.id,
+        status,
+        reachedAt: new Date().toISOString(),
+      },
+    }));
+
+    await tripService.recordStopEvent(tripId, stop, 'ARRIVED', {
+      latitude: gpsStatus.latitude ?? stop.latitude,
+      longitude: gpsStatus.longitude ?? stop.longitude,
+    });
+
+    if (idx < stops.length - 1) {
+      setCurrentStopIndex(idx + 1);
     } else {
-      Alert.alert('Final Stop Reached', 'Arrived at DPS Madhapur Campus Gate 2. Complete morning trip?', [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Complete Trip', onPress: onCompleteTrip },
-      ]);
+      handleAttemptCompleteTrip();
     }
+  };
+
+  const handleToggleRouteSimulation = () => {
+    if (simulatingRoute) {
+      locationService.setSimulatedSpeed(0);
+      setSimulatingRoute(false);
+    } else {
+      const path =
+        polyline.length >= 2
+          ? polyline
+          : stops.map((s) => ({ latitude: s.latitude, longitude: s.longitude }));
+      locationService.startSimulatedDrive(path, 26);
+      setSimulatingRoute(true);
+    }
+  };
+
+  const handleAttemptCompleteTrip = () => {
+    const pendingStudents = studentBoardingService.getUnresolvedCount();
+    if (pendingStudents > 0) {
+      Alert.alert(
+        'Unresolved Students on Roster',
+        `${pendingStudents} student(s) are still marked PENDING. Have the Bus Attendant mark all students Boarded/Dropped/Absent before closing the trip.`,
+        [
+          { text: 'Wait for Attendant', style: 'cancel' },
+          ...(isDemoMode
+            ? [
+                {
+                  text: 'Auto-Resolve in Demo & Finish',
+                  onPress: () => {
+                    studentBoardingService.getManifest().forEach((s) => {
+                      if (s.boardingStatus === 'PENDING') {
+                        studentBoardingService.confirmDropOff(s.id, s.stopId);
+                      }
+                    });
+                    onCompleteTrip();
+                  },
+                },
+              ]
+            : []),
+        ]
+      );
+      return;
+    }
+
+    Alert.alert('Complete Trip?', 'Confirm all students have exited safely at campus.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Complete Trip', onPress: onCompleteTrip },
+    ]);
   };
 
   const handleSos = () => {
     safetyIncidentService.triggerSos(tripId, {
-      lat: gpsStatus.latitude || 17.4325,
-      lng: gpsStatus.longitude || 78.4071,
+      lat: gpsStatus.latitude ?? stops[0]?.latitude ?? 0,
+      lng: gpsStatus.longitude ?? stops[0]?.longitude ?? 0,
     });
-    Alert.alert('🚨 SOS DISPATCHED', 'Control Centre alerted with GPS coordinates.');
+    Alert.alert('SOS DISPATCHED', 'School Transport Operations Control Centre alerted with live GPS.');
   };
 
   const isLockoutActive = locationService.isTouchLockoutActive();
-  const nextStop = STOPS[currentStopIndex];
+  const nextStop = stops[currentStopIndex] || stops[stops.length - 1];
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['bottom']}>
       <Header
-        title="Active Morning Trip"
+        title="Active Route Tracking"
+        subtitle={cachedTrip?.routeName || 'Route 101 — Jubilee Hills Express'}
         role="DRIVER"
+        isDemoMode={isDemoMode}
         onLogout={onLogout}
         onRoleSwitch={onRoleSwitch}
       />
+      <OfflineBanner />
 
-      {/* Driver Safety Feature: Driving Lockout Overlay (> 15 km/h) */}
+      {gpsError && (
+        <View style={styles.gpsRecoveryCard} accessibilityRole="alert">
+          <View style={styles.gpsRecoveryHeader}>
+            <Ionicons name="warning" size={18} color={colors.dangerLight} />
+            <Text style={styles.gpsRecoveryTitle}>
+              {gpsFailureCode === 'HIGH_ACCURACY_SETTINGS_NEEDED'
+                ? 'Google Location Accuracy Disabled'
+                : gpsFailureCode === 'LOCATION_SERVICES_DISABLED'
+                  ? 'Device Location Turned Off'
+                  : gpsFailureCode === 'APPROXIMATE_ONLY'
+                    ? 'Precise Location Required'
+                    : gpsFailureCode === 'PERMISSION_DENIED'
+                      ? 'Location Permission Denied'
+                      : 'GPS Signal Unavailable'}
+            </Text>
+          </View>
+          <Text style={styles.gpsErrorText}>{gpsError}</Text>
+          <View style={styles.gpsRecoveryActions}>
+            <View style={styles.flex}>
+              <BigButton
+                title={
+                  gpsSettingsTarget === 'APP_SETTINGS'
+                    ? 'Open App Settings'
+                    : 'Location Settings'
+                }
+                icon="settings-outline"
+                variant="secondary"
+                compact
+                onPress={() =>
+                  gpsSettingsTarget === 'APP_SETTINGS'
+                    ? permissionsService.openAppSettings()
+                    : permissionsService.openLocationSettings()
+                }
+              />
+            </View>
+            <View style={styles.flex}>
+              <BigButton
+                title="Retry GPS"
+                icon="refresh"
+                variant="primary"
+                compact
+                loading={retryingGps}
+                onPress={handleRetryGps}
+              />
+            </View>
+          </View>
+        </View>
+      )}
+
+      {!gpsError &&
+        gpsStatus.isTracking &&
+        !gpsStatus.isStale &&
+        (gpsStatus.accuracyMeters ?? 0) > 65 && (
+          <View style={styles.weakGpsBanner} accessibilityRole="alert">
+            <Ionicons name="radio-outline" size={16} color={colors.primaryContainerInk} />
+            <Text style={styles.weakGpsText}>
+              Weak GPS Signal (±{Math.round(gpsStatus.accuracyMeters ?? 0)}m) — Move to an open-sky view for sharper stop detection.
+            </Text>
+          </View>
+        )}
+
       {isLockoutActive && (
         <DrivingLockoutOverlay
           speedKmh={gpsStatus.speedKmh}
-          nextStopName={nextStop?.name}
+          nextStopName={nextStop?.stopName}
           onSosTrigger={handleSos}
+          isSimulated={simulatingRoute}
+          onPauseSimulation={handleToggleRouteSimulation}
         />
       )}
 
       <ScrollView contentContainerStyle={styles.scroll}>
-        {/* Speedometer & Live HUD */}
+        {/* Embedded Live Route Map */}
+        <SchoolBusLiveMap
+          height={230}
+          stops={stops}
+          routePolyline={polyline}
+          busLocation={
+            gpsStatus.latitude && gpsStatus.longitude
+              ? {
+                  latitude: gpsStatus.latitude,
+                  longitude: gpsStatus.longitude,
+                  speedKmh: gpsStatus.speedKmh,
+                  heading: gpsStatus.heading ?? 0,
+                  accuracyMeters: gpsStatus.accuracyMeters ?? 5,
+                  batteryPct: gpsStatus.batteryPct,
+                  deviceTimestamp: gpsStatus.lastFixTime || new Date().toISOString(),
+                }
+              : null
+          }
+          stopArrivals={stopArrivals}
+          highlightedStopId={nextStop?.id}
+        />
+
+        {/* Speedometer & QA Simulator Controls */}
         <View style={styles.hudCard}>
           <View style={styles.hudTopRow}>
             <View>
-              <Text style={styles.hudLabel}>LIVE CABIN SPEEDOMETER</Text>
+              <Text style={styles.hudLabel}>CABIN SPEEDOMETER</Text>
               <View style={styles.speedRow}>
                 <Text style={styles.speedVal}>{Math.round(gpsStatus.speedKmh)}</Text>
                 <Text style={styles.speedUnit}>KM/H</Text>
@@ -98,281 +369,256 @@ export const ActiveTripScreen: React.FC<ActiveTripScreenProps> = ({
             </View>
 
             <View style={styles.lockoutBadge}>
-              <Text style={styles.lockoutBadgeText}>
-                {gpsStatus.speedKmh > 15 ? '🔒 TOUCH LOCKED' : '🔓 TOUCH UNLOCKED'}
+              <View style={[styles.lockRow, gpsStatus.speedKmh <= 15 && styles.lockRowUnlocked]}>
+                <Ionicons
+                  name={gpsStatus.speedKmh > 15 ? 'lock-closed' : 'lock-open'}
+                  size={13}
+                  color={gpsStatus.speedKmh > 15 ? colors.dangerLight : colors.successLight}
+                />
+                <Text
+                  style={[
+                    styles.lockoutBadgeText,
+                    { color: gpsStatus.speedKmh > 15 ? colors.dangerLight : colors.successLight },
+                  ]}
+                >
+                  {gpsStatus.speedKmh > 15 ? 'LOCKED (>15)' : 'TOUCH UNLOCKED (<15)'}
+                </Text>
+              </View>
+              <Text style={styles.lockoutLimit}>
+                Mode: {gpsStatus.samplingMode || 'CRUISING'}
               </Text>
-              <Text style={styles.lockoutLimit}>Limit: 15 km/h</Text>
             </View>
           </View>
 
-          {/* Test Speed Toggle Controls (Simulate stationary vs driving) */}
-          <View style={styles.speedSimRow}>
-            <Text style={styles.simLabel}>Speed Sim:</Text>
+          <View style={styles.speedSimWrap}>
             <BigButton
-              title="Stop (0 km/h)"
-              variant="secondary"
-              onPress={() => locationService.setSimulatedSpeed(0)}
+              title={simulatingRoute ? 'Pause Sim (0 km/h)' : 'Simulate Route Drive'}
+              icon={simulatingRoute ? 'pause' : 'play'}
+              variant={simulatingRoute ? 'secondary' : 'primary'}
+              compact
+              onPress={handleToggleRouteSimulation}
             />
-            <BigButton
-              title="Drive (25 km/h)"
-              variant="primary"
-              onPress={() => locationService.setSimulatedSpeed(25)}
-            />
+            <View style={styles.speedSecondaryRow}>
+              <View style={styles.flex}>
+                <BigButton
+                  title="Stop (0)"
+                  variant="secondary"
+                  compact
+                  onPress={() => {
+                    setSimulatingRoute(false);
+                    locationService.setSimulatedSpeed(0);
+                  }}
+                />
+              </View>
+              <View style={styles.flex}>
+                <BigButton
+                  title={spokenAudioCues ? 'Voice On' : 'Voice Off'}
+                  icon={spokenAudioCues ? 'volume-high' : 'volume-mute'}
+                  variant="ghost"
+                  compact
+                  onPress={() => setSpokenAudioCues(!spokenAudioCues)}
+                />
+              </View>
+            </View>
           </View>
         </View>
 
-        {/* Current Next Stop Card */}
-        <View style={styles.nextStopCard}>
-          <Text style={styles.nextStopBadge}>NEXT SCHEDULED STOP</Text>
-          <Text style={styles.nextStopName}>{nextStop?.name}</Text>
-          <View style={styles.nextStopDetails}>
-            <Text style={styles.nextStopTime}>Planned Arrival: {nextStop?.eta} AM</Text>
-            <Text style={styles.nextStopDist}>&bull; Approx 450m away</Text>
+        {/* Next Stop Card */}
+        {nextStop && (
+          <View style={styles.nextStopCard}>
+            <Text style={styles.nextStopBadge}>NEXT SCHEDULED STOP #{nextStop.sequenceIndex}</Text>
+            <Text style={styles.nextStopName}>{nextStop.stopName}</Text>
+            <Text style={styles.nextStopTime}>
+              Planned: {formatSqlTime(nextStop.plannedArrivalTime)}
+            </Text>
+            <BigButton
+              title={`Confirm Arrived at ${nextStop.stopName}`}
+              icon="checkmark-circle"
+              variant="success"
+              onPress={() => handleManualStopArrive(nextStop, currentStopIndex)}
+            />
           </View>
-          <BigButton
-            title={`Arrive at ${nextStop?.name}`}
-            variant="primary"
-            onPress={handleNextStop}
-          />
-        </View>
+        )}
 
-        {/* Sequenced Stops Progression */}
+        {/* Stop List */}
         <View style={styles.stopsCard}>
-          <Text style={styles.stopsHeader}>Route Corridor Progression</Text>
-          {STOPS.map((stop, index) => {
-            const isDone = index < currentStopIndex;
+          <Text style={styles.stopsHeader}>Route Stops & Geofence Status</Text>
+          {stops.map((stop, index) => {
+            const arrival = stopArrivals[stop.id];
+            const isDone = arrival?.status === 'ARRIVED' || arrival?.status === 'DEPARTED';
             const isCurrent = index === currentStopIndex;
 
             return (
               <View
                 key={stop.id}
-                style={[
-                  styles.stopRow,
-                  isCurrent && styles.stopRowCurrent,
-                  isDone && styles.stopRowDone,
-                ]}
+                style={[styles.stopRow, isCurrent && styles.stopRowCurrent, isDone && styles.stopRowDone]}
               >
                 <View style={[styles.stopSeqCircle, isDone && styles.circleDone, isCurrent && styles.circleCurrent]}>
-                  <Text style={styles.seqText}>{isDone ? '✓' : index + 1}</Text>
+                  <Text style={[styles.seqText, isDone && { color: colors.textOnSolid }]}>
+                    {isDone ? '✓' : stop.sequenceIndex}
+                  </Text>
                 </View>
                 <View style={styles.stopInfo}>
-                  <Text style={[styles.stopNameText, isCurrent && styles.stopNameCurrent]}>{stop.name}</Text>
-                  <Text style={styles.stopEtaText}>ETA: {stop.eta} AM</Text>
+                  <Text style={styles.stopNameText}>{stop.stopName}</Text>
+                  <Text style={styles.stopEtaText}>Planned {formatSqlTime(stop.plannedArrivalTime)}</Text>
                 </View>
                 <Text style={[styles.stopStatusTag, isDone && styles.tagDone, isCurrent && styles.tagCurrent]}>
-                  {isDone ? 'DEPARTED' : isCurrent ? 'APPROACHING' : 'UPCOMING'}
+                  {arrival?.status || (isCurrent ? 'NEXT' : 'UPCOMING')}
                 </Text>
               </View>
             );
           })}
         </View>
 
-        <View style={styles.bottomActions}>
-          <BigButton
-            title="Complete & Archive Trip"
-            variant="secondary"
-            onPress={onCompleteTrip}
-          />
-          <BigButton
-            title="🚨 Cabin Emergency SOS"
-            variant="danger"
-            onPress={handleSos}
-          />
+        <BigButton
+          title="Complete & Archive Trip"
+          icon="flag"
+          variant="success"
+          onPress={handleAttemptCompleteTrip}
+        />
+        <View style={styles.bottomActionsRow}>
+          <View style={styles.flex}>
+            <BigButton
+              title="Breakdown"
+              icon="construct"
+              variant="secondary"
+              compact
+              onPress={() => setIncidentVisible(true)}
+            />
+          </View>
+          <View style={styles.flex}>
+            <BigButton
+              title="Cabin SOS"
+              icon="alert-circle"
+              variant="danger"
+              compact
+              onPress={handleSos}
+            />
+          </View>
         </View>
       </ScrollView>
+
+      <DriverIncidentModal
+        visible={incidentVisible}
+        tripId={tripId}
+        onClose={() => setIncidentVisible(false)}
+      />
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#090d16',
-  },
-  scroll: {
-    padding: 16,
-  },
-  hudCard: {
-    backgroundColor: '#0f172a',
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#334155',
-    marginBottom: 16,
-  },
-  hudTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  hudLabel: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#64748b',
-    letterSpacing: 1,
-  },
-  speedRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
+  container: { flex: 1, backgroundColor: colors.background },
+  gpsRecoveryCard: {
+    backgroundColor: colors.dangerBackground,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.danger,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
     gap: 6,
   },
-  speedVal: {
-    fontSize: 48,
-    fontWeight: '900',
-    color: '#f59e0b',
+  gpsRecoveryHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
-  speedUnit: {
+  gpsRecoveryTitle: {
+    color: colors.dangerLight,
     fontSize: 14,
-    fontWeight: '800',
-    color: '#94a3b8',
+    fontWeight: typography.fontWeight.black,
   },
-  lockoutBadge: {
-    alignItems: 'flex-end',
+  gpsRecoveryActions: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 4,
   },
-  lockoutBadgeText: {
-    fontSize: 11,
-    fontWeight: '900',
-    color: '#ffffff',
-    backgroundColor: '#1e293b',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  lockoutLimit: {
-    fontSize: 10,
-    color: '#64748b',
-    marginTop: 2,
-  },
-  speedSimRow: {
+  gpsErrorText: { color: colors.dangerLight, fontSize: 12, lineHeight: 17, fontWeight: typography.fontWeight.semibold },
+  weakGpsBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginTop: 12,
+    backgroundColor: colors.warningBackground,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.warning,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  weakGpsText: {
+    flex: 1,
+    color: colors.primaryContainerInk,
+    fontSize: 12,
+    fontWeight: typography.fontWeight.semibold,
+  },
+  scroll: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.huge },
+  hudCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  hudTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  hudLabel: { fontSize: 10, fontWeight: typography.fontWeight.heavy, color: colors.textMuted, letterSpacing: 1 },
+  speedRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
+  flex: { flex: 1 },
+  speedVal: { fontSize: 44, fontWeight: typography.fontWeight.black, color: colors.primaryDark, fontVariant: ['tabular-nums'] },
+  speedUnit: { fontSize: 13, fontWeight: typography.fontWeight.heavy, color: colors.textSecondary },
+  lockoutBadge: { alignItems: 'flex-end' },
+  lockRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: colors.dangerBackground,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.full,
+  },
+  lockRowUnlocked: {
+    backgroundColor: colors.successBackground,
+  },
+  lockoutBadgeText: { fontSize: 11, fontWeight: typography.fontWeight.black },
+  bottomActionsRow: { flexDirection: 'row', gap: spacing.sm },
+  lockoutLimit: { fontSize: 10, color: colors.textMuted, marginTop: 4 },
+  speedSimWrap: {
+    gap: 6,
+    marginTop: 10,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: '#1e293b',
+    borderTopColor: colors.borderSubtle,
   },
-  simLabel: {
-    fontSize: 11,
-    color: '#94a3b8',
-    fontWeight: '600',
+  speedSecondaryRow: {
+    flexDirection: 'row',
+    gap: 8,
   },
   nextStopCard: {
-    backgroundColor: '#1e293b',
-    borderRadius: 16,
-    padding: 16,
+    backgroundColor: colors.primarySoft,
+    borderRadius: radii.lg,
+    padding: spacing.lg,
     borderWidth: 2,
-    borderColor: '#f59e0b',
-    marginBottom: 16,
+    borderColor: colors.primary,
   },
-  nextStopBadge: {
-    fontSize: 11,
-    fontWeight: '900',
-    color: '#f59e0b',
-    letterSpacing: 1,
-    marginBottom: 4,
-  },
-  nextStopName: {
-    fontSize: 20,
-    fontWeight: '900',
-    color: '#ffffff',
-  },
-  nextStopDetails: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 4,
-    marginBottom: 12,
-  },
-  nextStopTime: {
-    fontSize: 12,
-    color: '#cbd5e1',
-    fontFamily: 'monospace',
-  },
-  nextStopDist: {
-    fontSize: 12,
-    color: '#94a3b8',
-  },
+  nextStopBadge: { fontSize: 11, fontWeight: typography.fontWeight.black, color: colors.primaryLight, letterSpacing: 0.8, marginBottom: 4 },
+  nextStopName: { fontSize: 20, fontWeight: typography.fontWeight.black, color: colors.textPrimary },
+  nextStopTime: { fontSize: 12, color: colors.textSecondary, marginTop: 4, marginBottom: 10, fontFamily: typography.fontFamily.mono },
   stopsCard: {
-    backgroundColor: '#0f172a',
-    borderRadius: 16,
-    padding: 16,
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    padding: spacing.lg,
     borderWidth: 1,
-    borderColor: '#334155',
-    marginBottom: 16,
+    borderColor: colors.border,
   },
-  stopsHeader: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#94a3b8',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 12,
-  },
-  stopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1e293b',
-  },
-  stopRowCurrent: {
-    backgroundColor: '#1e293b50',
-    borderRadius: 8,
-    paddingHorizontal: 8,
-  },
-  stopRowDone: {
-    opacity: 0.5,
-  },
-  stopSeqCircle: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: '#334155',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 12,
-  },
-  circleDone: {
-    backgroundColor: '#10b981',
-  },
-  circleCurrent: {
-    backgroundColor: '#f59e0b',
-  },
-  seqText: {
-    fontSize: 11,
-    fontWeight: '900',
-    color: '#090d16',
-  },
-  stopInfo: {
-    flex: 1,
-  },
-  stopNameText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#e2e8f0',
-  },
-  stopNameCurrent: {
-    color: '#ffffff',
-    fontWeight: '900',
-  },
-  stopEtaText: {
-    fontSize: 11,
-    color: '#64748b',
-    fontFamily: 'monospace',
-  },
-  stopStatusTag: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#94a3b8',
-  },
-  tagDone: {
-    color: '#10b981',
-  },
-  tagCurrent: {
-    color: '#f59e0b',
-  },
-  bottomActions: {
-    marginTop: 8,
-  },
+  stopsHeader: { fontSize: 12, fontWeight: typography.fontWeight.heavy, color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 10 },
+  stopRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.borderSubtle },
+  stopRowCurrent: { backgroundColor: colors.primarySoft, borderRadius: 8, paddingHorizontal: 8 },
+  stopRowDone: { opacity: 0.65 },
+  stopSeqCircle: { width: 26, height: 26, borderRadius: 13, backgroundColor: colors.surfaceHighlight, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
+  circleDone: { backgroundColor: colors.success },
+  circleCurrent: { backgroundColor: colors.primary },
+  seqText: { fontSize: 11, fontWeight: typography.fontWeight.black, color: colors.textInverse },
+  stopInfo: { flex: 1 },
+  stopNameText: { fontSize: 14, fontWeight: typography.fontWeight.bold, color: colors.textPrimary },
+  stopEtaText: { fontSize: 11, color: colors.textMuted, fontFamily: typography.fontFamily.mono },
+  stopStatusTag: { fontSize: 10, fontWeight: typography.fontWeight.heavy, color: colors.textSecondary },
+  tagDone: { color: colors.successLight },
+  tagCurrent: { color: colors.primaryLight },
 });

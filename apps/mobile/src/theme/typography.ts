@@ -1,79 +1,63 @@
 /**
  * SchoolRide Mobile Design Tokens — Typography
- * Microtypography standards: tabular numbers for metrics/times, negative tracking on headers.
+ * Derived from @schoolride/types so typography scale and weights stay synchronized with web.
  */
 
 import { Platform, TextStyle } from 'react-native';
+import { SCHOOLRIDE_TYPOGRAPHY } from '@schoolride/types';
+
+export const CHALK_FONT = 'Schoolbell';
 
 export const typography = {
   fontFamily: {
-    sans: Platform.select({ ios: 'System', android: 'Roboto', default: 'System' }),
-    mono: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }),
+    sans: CHALK_FONT,
+    mono: CHALK_FONT,
+    systemMono: Platform.select({
+      ios: SCHOOLRIDE_TYPOGRAPHY.fontFamily.mobileMonoIos,
+      android: SCHOOLRIDE_TYPOGRAPHY.fontFamily.mobileMonoAndroid,
+      default: SCHOOLRIDE_TYPOGRAPHY.fontFamily.mobileMonoAndroid,
+    }),
   },
 
-  fontSize: {
-    caption: 11,
-    bodySm: 13,
-    body: 15,
-    bodyLg: 17,
-    titleSm: 18,
-    title: 22,
-    titleLg: 26,
-    display: 32,
-    huge: 40,
-  },
+  fontSize: SCHOOLRIDE_TYPOGRAPHY.fontSize,
+  lineHeight: SCHOOLRIDE_TYPOGRAPHY.lineHeight,
+  fontWeight: SCHOOLRIDE_TYPOGRAPHY.fontWeight,
 
-  lineHeight: {
-    caption: 14,
-    bodySm: 18,
-    body: 22,
-    bodyLg: 24,
-    titleSm: 24,
-    title: 28,
-    titleLg: 32,
-    display: 38,
-    huge: 48,
-  },
-
-  fontWeight: {
-    normal: '400' as const,
-    medium: '500' as const,
-    semibold: '600' as const,
-    bold: '700' as const,
-    heavy: '800' as const,
-    black: '900' as const,
-  },
-
-  // Pre-composed text styles
+  // Pre-composed text styles (Schoolbell chalkboard handwriting across every surface)
   variants: {
     brandHeader: {
-      fontSize: 28,
-      fontWeight: '900',
+      fontFamily: CHALK_FONT,
+      fontSize: 32,
+      fontWeight: '400',
       letterSpacing: 2,
     } as TextStyle,
 
     cardTitle: {
-      fontSize: 18,
-      fontWeight: '800',
-      letterSpacing: -0.2,
+      fontFamily: CHALK_FONT,
+      fontSize: 19,
+      fontWeight: '400',
+      letterSpacing: 0.1,
     } as TextStyle,
 
     metricValue: {
+      fontFamily: CHALK_FONT,
       fontSize: 32,
-      fontWeight: '900',
+      fontWeight: '400',
       fontVariant: ['tabular-nums'],
     } as TextStyle,
 
     otpInput: {
+      fontFamily: CHALK_FONT,
       fontSize: 24,
-      fontWeight: '800',
+      fontWeight: '400',
       letterSpacing: 8,
       textAlign: 'center',
       fontVariant: ['tabular-nums'],
     } as TextStyle,
 
     monoCode: {
-      fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }),
+      fontFamily: CHALK_FONT,
+      fontWeight: '400',
       fontVariant: ['tabular-nums'],
     } as TextStyle,
   },

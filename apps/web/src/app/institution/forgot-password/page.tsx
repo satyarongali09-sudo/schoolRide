@@ -49,36 +49,36 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center items-center p-4 font-sans selection:bg-amber-500 selection:text-slate-950">
-      <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-8 shadow-2xl space-y-6">
+    <div className="min-h-screen bg-[#FAFBFD] text-slate-900 flex flex-col justify-center items-center p-4 font-sans selection:bg-amber-200 selection:text-amber-950">
+      <div className="w-full max-w-md bg-white border border-slate-200/90 rounded-3xl p-8 shadow-card-light space-y-6">
         <Link
           href="/institution/login"
-          className="inline-flex items-center space-x-2 text-xs font-semibold text-slate-400 hover:text-white transition"
+          className="inline-flex items-center space-x-2 text-xs font-bold text-slate-500 hover:text-slate-800 transition"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Back to Institution Login</span>
         </Link>
 
         <div>
-          <div className="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 mb-3">
+          <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mb-3">
             <KeyRound className="w-6 h-6" />
           </div>
-          <h1 className="text-xl font-bold text-white tracking-tight">Reset Administrator Password</h1>
-          <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+          <h1 className="text-xl font-black text-slate-950 tracking-tight">Reset Administrator Password</h1>
+          <p className="text-xs text-slate-600 mt-1 leading-relaxed">
             Enter your official institution email address. We will dispatch a secure link to reset your credentials.
           </p>
         </div>
 
         {errorMsg && (
-          <div className="bg-rose-950/80 border border-rose-800 rounded-xl p-3 text-xs text-rose-200 flex items-start space-x-2">
-            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+          <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-xs text-red-900 flex items-start space-x-2">
+            <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
             <span>{errorMsg}</span>
           </div>
         )}
 
         {successMsg && (
-          <div className="bg-emerald-950/80 border border-emerald-800 rounded-xl p-3 text-xs text-emerald-200 flex items-start space-x-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+          <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-900 flex items-start space-x-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
             <span className="leading-relaxed">{successMsg}</span>
           </div>
         )}
@@ -86,9 +86,9 @@ export default function ForgotPasswordPage() {
         {!successMsg ? (
           <form onSubmit={handleReset} className="space-y-4">
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">Official Institution Email</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Official Institution Email</label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                 <input
                   type="email"
                   required
@@ -96,7 +96,7 @@ export default function ForgotPasswordPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="admin@school.edu.in"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-9 pr-3 py-2 text-sm text-white font-mono focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:opacity-60"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2.5 text-sm text-slate-900 font-mono placeholder-slate-400 focus:bg-white focus:outline-none focus:border-amber-500 disabled:opacity-60 transition"
                 />
               </div>
             </div>
@@ -104,17 +104,17 @@ export default function ForgotPasswordPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 px-4 rounded-xl flex items-center justify-center space-x-2 transition disabled:opacity-50 shadow-md shadow-amber-500/20"
+              className="btn-amber-primary w-full py-3.5 text-xs font-bold shadow-md cursor-pointer disabled:opacity-50"
             >
               {loading ? (
                 <>
-                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  <RefreshCw className="w-4 h-4 animate-spin mr-2" />
                   <span>Dispatching Reset Link...</span>
                 </>
               ) : (
                 <>
                   <span>Send Recovery Email</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <ArrowRight className="w-4 h-4 ml-2" />
                 </>
               )}
             </button>
@@ -123,7 +123,7 @@ export default function ForgotPasswordPage() {
           <div className="pt-2">
             <Link
               href="/institution/login"
-              className="w-full bg-slate-800 hover:bg-slate-700 text-white font-bold py-2.5 px-4 rounded-xl block text-center text-xs transition"
+              className="btn-outline-light w-full py-3 text-center text-xs font-bold block"
             >
               Return to Login
             </Link>

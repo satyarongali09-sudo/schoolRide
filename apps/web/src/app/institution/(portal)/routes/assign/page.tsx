@@ -1,139 +1,30 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { Header } from '@/components/layout/Header';
-import { 
-  Route as RouteIcon, 
-  Search, 
-  Bus, 
-  MapPin, 
-  CheckCircle2, 
-  Users, 
-  ArrowRight,
-  Filter,
-  RefreshCw
+import {
+  Search,
+  Bus,
+  MapPin,
+  Users,
+  RefreshCw,
+  Sun,
+  Sunset,
+  Wand2,
+  X,
 } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
-
-export interface RouteOption {
-  id: string;
-  name: string;
-  routeType: 'MORNING_PICKUP' | 'AFTERNOON_DROP';
-  stops: { id: string; name: string }[];
-}
-
-export interface AssignmentRow {
-  studentId: string;
-  admissionNumber: string;
-  studentName: string;
-  grade: string;
-  morningRouteId?: string;
-  morningStopId?: string;
-  afternoonRouteId?: string;
-  afternoonStopId?: string;
-}
-
-const DEFAULT_AVAILABLE_ROUTES: RouteOption[] = [
-  {
-    id: 'r-1',
-    name: 'Route 101 — Jubilee Hills Express (Morning)',
-    routeType: 'MORNING_PICKUP',
-    stops: [
-      { id: 'st-1', name: 'Road No. 10 Junction' },
-      { id: 'st-2', name: 'Journalist Colony' },
-      { id: 'st-3', name: 'Road No. 36 Circle' },
-    ],
-  },
-  {
-    id: 'r-2',
-    name: 'Route 101 — Jubilee Hills Drop (Afternoon)',
-    routeType: 'AFTERNOON_DROP',
-    stops: [
-      { id: 'st-6', name: 'Road No. 36 Circle' },
-      { id: 'st-7', name: 'Journalist Colony' },
-      { id: 'st-8', name: 'Road No. 10 Junction' },
-    ],
-  },
-  {
-    id: 'r-3',
-    name: 'Route 102 — Gachibowli Feeder (Morning)',
-    routeType: 'MORNING_PICKUP',
-    stops: [
-      { id: 'st-9', name: 'Telecom Nagar' },
-      { id: 'st-10', name: 'Gachibowli Stadium' },
-    ],
-  },
-  {
-    id: 'r-4',
-    name: 'Route 102 — Gachibowli Return (Afternoon)',
-    routeType: 'AFTERNOON_DROP',
-    stops: [
-      { id: 'st-11', name: 'Gachibowli Stadium' },
-      { id: 'st-12', name: 'Telecom Nagar' },
-    ],
-  },
-];
-
-const DEFAULT_ASSIGNMENTS: AssignmentRow[] = [
-  {
-    studentId: 's-1',
-    admissionNumber: 'DPS-2026-001',
-    studentName: 'Aarav Sharma',
-    grade: '4-B',
-    morningRouteId: 'r-1',
-    morningStopId: 'st-1',
-    afternoonRouteId: 'r-2',
-    afternoonStopId: 'st-8',
-  },
-  {
-    studentId: 's-2',
-    admissionNumber: 'DPS-2026-002',
-    studentName: 'Diya Reddy',
-    grade: '3-A',
-    morningRouteId: 'r-3',
-    morningStopId: 'st-9',
-    afternoonRouteId: 'r-4',
-    afternoonStopId: 'st-12',
-  },
-  {
-    studentId: 's-3',
-    admissionNumber: 'DPS-2026-003',
-    studentName: 'Rohan Verma',
-    grade: '5-C',
-    morningRouteId: 'r-1',
-    morningStopId: 'st-2',
-    afternoonRouteId: 'r-2',
-    afternoonStopId: 'st-7',
-  },
-  {
-    studentId: 's-4',
-    admissionNumber: 'DPS-2026-004',
-    studentName: 'Ananya Gupta',
-    grade: '2-A',
-    morningRouteId: undefined,
-    morningStopId: undefined,
-    afternoonRouteId: undefined,
-    afternoonStopId: undefined,
-  },
-  {
-    studentId: 's-5',
-    admissionNumber: 'DPS-2026-005',
-    studentName: 'Kabir Patel',
-    grade: '6-B',
-    morningRouteId: undefined,
-    morningStopId: undefined,
-    afternoonRouteId: undefined,
-    afternoonStopId: undefined,
-  },
-];
+import { AttendanceService, type RouteOption, type AssignmentRow } from '@/services';
+import { ToastBanner, type ToastState } from '@/components/ui/ToastBanner';
 
 export default function StudentRouteAssignmentsPage() {
-  const [routes, setRoutes] = useState<RouteOption[]>(DEFAULT_AVAILABLE_ROUTES);
+  const [routes, setRoutes] = useState<RouteOption[]>([]);
   const [assignments, setAssignments] = useState<AssignmentRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ASSIGNED' | 'UNASSIGNED'>('ALL');
   const [selectedStudent, setSelectedStudent] = useState<AssignmentRow | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
 
   // Edit Assignment Form state
   const [morningRouteId, setMorningRouteId] = useState<string>('');
@@ -141,134 +32,61 @@ export default function StudentRouteAssignmentsPage() {
   const [afternoonRouteId, setAfternoonRouteId] = useState<string>('');
   const [afternoonStopId, setAfternoonStopId] = useState<string>('');
 
-  useEffect(() => {
-    loadData();
+  const loadData = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const [loadedAssignments, loadedRoutes] = await Promise.all([
+        AttendanceService.getAssignments(),
+        AttendanceService.getRouteOptions(),
+      ]);
+      setAssignments(loadedAssignments);
+      setRoutes(loadedRoutes);
+    } catch (err) {
+      console.warn('[AssignmentsPage] Load data error:', err);
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
 
-  const loadData = async () => {
-    setIsLoading(true);
-    let loadedAssignments: AssignmentRow[] = [];
-    let loadedRoutes: RouteOption[] = DEFAULT_AVAILABLE_ROUTES;
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
-    // 1. Read from localStorage
-    try {
-      const savedAssign = localStorage.getItem('schoolride_saved_assignments');
-      if (savedAssign) loadedAssignments = JSON.parse(savedAssign);
-      const savedRoutes = localStorage.getItem('schoolride_saved_routes_data');
-      if (savedRoutes) loadedRoutes = JSON.parse(savedRoutes);
-    } catch {
-      // storage fallback
-    }
-
-    // 2. Fetch routes and assignments from Supabase
-    try {
-      const supabase = createClient();
-
-      const { data: dbRoutes } = await supabase
-        .from('routes')
-        .select(`
-          id,
-          name,
-          route_type,
-          route_stops (
-            id,
-            stop_name,
-            sequence_index
-          )
-        `);
-
-      if (dbRoutes && dbRoutes.length > 0) {
-        loadedRoutes = dbRoutes.map((r: any) => ({
-          id: r.id,
-          name: r.name,
-          routeType: r.route_type as any,
-          stops: (r.route_stops || [])
-            .sort((a: any, b: any) => a.sequence_index - b.sequence_index)
-            .map((s: any) => ({ id: s.id, name: s.stop_name })),
-        }));
-      }
-
-      // Fetch students and their current assignments
-      const { data: dbStudents } = await supabase
-        .from('students')
-        .select(`
-          id,
-          admission_number,
-          first_name,
-          last_name,
-          grade,
-          section,
-          student_route_assignments (
-            morning_route_id,
-            morning_pickup_stop_id,
-            afternoon_route_id,
-            afternoon_drop_stop_id
-          )
-        `);
-
-      if (dbStudents && dbStudents.length > 0) {
-        const fromDb: AssignmentRow[] = dbStudents.map((s: any) => {
-          const assign = s.student_route_assignments?.[0];
-          return {
-            studentId: s.id,
-            admissionNumber: s.admission_number,
-            studentName: `${s.first_name} ${s.last_name}`.trim(),
-            grade: `${s.grade}-${s.section}`,
-            morningRouteId: assign?.morning_route_id || undefined,
-            morningStopId: assign?.morning_pickup_stop_id || undefined,
-            afternoonRouteId: assign?.afternoon_route_id || undefined,
-            afternoonStopId: assign?.afternoon_drop_stop_id || undefined,
-          };
-        });
-
-        // Merge
-        const existingIds = new Set(fromDb.map(f => f.studentId));
-        const uniqueLocal = loadedAssignments.filter(l => !existingIds.has(l.studentId));
-        loadedAssignments = [...fromDb, ...uniqueLocal];
-      }
-    } catch (err) {
-      console.warn('[Assignments] Supabase fetch notice:', err);
-    }
-
-    if (loadedAssignments.length === 0) {
-      loadedAssignments = DEFAULT_ASSIGNMENTS;
-      try {
-        localStorage.setItem('schoolride_saved_assignments', JSON.stringify(loadedAssignments));
-      } catch {
-        // fallback
-      }
-    }
-
-    setRoutes(loadedRoutes);
-    setAssignments(loadedAssignments);
-    setIsLoading(false);
-  };
-
-  const persistAssignments = (updated: AssignmentRow[]) => {
-    setAssignments(updated);
-    try {
-      localStorage.setItem('schoolride_saved_assignments', JSON.stringify(updated));
-    } catch {
-      // storage fallback
-    }
-  };
-
-  const filtered = assignments.filter(
-    (a) =>
-      a.studentName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      a.admissionNumber.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filtered = assignments.filter((a) => {
+    const q = searchTerm.toLowerCase();
+    const matchesSearch =
+      a.studentName.toLowerCase().includes(q) || a.admissionNumber.toLowerCase().includes(q);
+    const isAssigned = Boolean(a.morningRouteId || a.afternoonRouteId);
+    const matchesStatus =
+      statusFilter === 'ALL' ||
+      (statusFilter === 'ASSIGNED' && isAssigned) ||
+      (statusFilter === 'UNASSIGNED' && !isAssigned);
+    return matchesSearch && matchesStatus;
+  });
 
   const openAssignModal = (row: AssignmentRow) => {
     setSelectedStudent(row);
-    const morningRoutes = routes.filter(r => r.routeType === 'MORNING_PICKUP' || r.name.toLowerCase().includes('morning'));
-    const afternoonRoutes = routes.filter(r => r.routeType === 'AFTERNOON_DROP' || r.name.toLowerCase().includes('afternoon') || r.name.toLowerCase().includes('drop'));
+    const morningRoutes = routes.filter(
+      (r) => r.routeType === 'MORNING_PICKUP' || r.name.toLowerCase().includes('morning')
+    );
+    const afternoonRoutes = routes.filter(
+      (r) =>
+        r.routeType === 'AFTERNOON_DROP' ||
+        r.name.toLowerCase().includes('afternoon') ||
+        r.name.toLowerCase().includes('drop')
+    );
 
-    const initialMRoute = row.morningRouteId || morningRoutes[0]?.id || '';
-    const initialMStop = row.morningStopId || morningRoutes.find(r => r.id === initialMRoute)?.stops[0]?.id || '';
-    
+    const initialMRoute = row.morningRouteId || morningRoutes[0]?.id || routes[0]?.id || '';
+    const initialMStop =
+      row.morningStopId ||
+      routes.find((r) => r.id === initialMRoute)?.stops[0]?.id ||
+      '';
+
     const initialARoute = row.afternoonRouteId || afternoonRoutes[0]?.id || '';
-    const initialAStop = row.afternoonStopId || afternoonRoutes.find(r => r.id === initialARoute)?.stops[0]?.id || '';
+    const initialAStop =
+      row.afternoonStopId ||
+      routes.find((r) => r.id === initialARoute)?.stops[0]?.id ||
+      '';
 
     setMorningRouteId(initialMRoute);
     setMorningStopId(initialMStop);
@@ -280,57 +98,94 @@ export default function StudentRouteAssignmentsPage() {
     e.preventDefault();
     if (!selectedStudent) return;
 
-    // Upsert into Supabase
-    try {
-      const supabase = createClient();
-      await supabase
-        .from('student_route_assignments')
-        .upsert({
-          student_id: selectedStudent.studentId,
-          morning_route_id: morningRouteId || null,
-          morning_pickup_stop_id: morningStopId || null,
-          afternoon_route_id: afternoonRouteId || null,
-          afternoon_drop_stop_id: afternoonStopId || null,
-          is_active: true,
-        }, { onConflict: 'student_id' });
-    } catch (err) {
-      console.warn('[Assignments] Supabase upsert notice:', err);
-    }
-
-    const updated = assignments.map((a) => {
-      if (a.studentId === selectedStudent.studentId) {
-        return {
-          ...a,
-          morningRouteId: morningRouteId || undefined,
-          morningStopId: morningStopId || undefined,
-          afternoonRouteId: afternoonRouteId || undefined,
-          afternoonStopId: afternoonStopId || undefined,
-        };
-      }
-      return a;
+    await AttendanceService.assignStudentStop({
+      studentId: selectedStudent.studentId,
+      admissionNumber: selectedStudent.admissionNumber,
+      morningRouteId: morningRouteId || undefined,
+      morningStopId: morningRouteId ? morningStopId || undefined : undefined,
+      afternoonRouteId: afternoonRouteId || undefined,
+      afternoonStopId: afternoonRouteId ? afternoonStopId || undefined : undefined,
     });
 
-    persistAssignments(updated);
+    await loadData();
+    setToast({
+      type: 'success',
+      message: `Saved route assignment for ${selectedStudent.studentName} (${selectedStudent.admissionNumber}).`,
+    });
     setSelectedStudent(null);
+  };
+
+  const handleAutoAssignUnassigned = async () => {
+    const morningRoutes = routes.filter((r) => r.routeType === 'MORNING_PICKUP');
+    const afternoonRoutes = routes.filter((r) => r.routeType === 'AFTERNOON_DROP');
+    const fallbackMorning = morningRoutes.length > 0 ? morningRoutes : routes;
+
+    if (fallbackMorning.length === 0) {
+      setToast({
+        type: 'error',
+        message: 'Create at least one route in Route Builder before auto-assigning students.',
+      });
+      return;
+    }
+
+    const unassigned = assignments.filter((a) => !a.morningRouteId && !a.afternoonRouteId);
+    if (unassigned.length === 0) {
+      setToast({ type: 'info', message: 'All enrolled students already have route assignments.' });
+      return;
+    }
+
+    for (let i = 0; i < unassigned.length; i++) {
+      const stu = unassigned[i];
+      const mRoute = fallbackMorning[i % fallbackMorning.length];
+      const mStop = mRoute.stops[i % Math.max(1, mRoute.stops.length)];
+      const aRoute =
+        afternoonRoutes.length > 0 ? afternoonRoutes[i % afternoonRoutes.length] : undefined;
+      const aStop = aRoute ? aRoute.stops[i % Math.max(1, aRoute.stops.length)] : undefined;
+
+      await AttendanceService.assignStudentStop({
+        studentId: stu.studentId,
+        admissionNumber: stu.admissionNumber,
+        morningRouteId: mRoute.id,
+        morningStopId: mStop?.id,
+        afternoonRouteId: aRoute?.id,
+        afternoonStopId: aStop?.id,
+      });
+    }
+
+    await loadData();
+    setToast({
+      type: 'success',
+      message: `Auto-assigned ${unassigned.length} student(s) across available routes & stops.`,
+    });
   };
 
   return (
     <div>
       <Header
         title="Student Route & Stop Assignments"
-        subtitle="Map students to morning pickup and afternoon drop stops with automated cross-school safety enforcement"
+        subtitle="Map students to morning pickup and afternoon drop stops with two-way roster synchronization"
         actions={
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center flex-wrap gap-2">
             <button
+              type="button"
               onClick={loadData}
               className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold rounded-lg transition"
-              title="Refresh assignments"
             >
-              <RefreshCw className={`w-3.5 h-3.5 text-slate-600 ${isLoading ? 'animate-spin' : ''}`} />
+              <RefreshCw
+                className={`w-3.5 h-3.5 text-slate-600 ${isLoading ? 'animate-spin' : ''}`}
+              />
               <span>Refresh</span>
             </button>
+            <button
+              type="button"
+              onClick={handleAutoAssignUnassigned}
+              className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-lg transition"
+            >
+              <Wand2 className="w-3.5 h-3.5 text-amber-400" />
+              <span>Auto-Assign Unassigned</span>
+            </button>
             <Link
-              href="/routes"
+              href="/institution/routes"
               className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold rounded-lg transition shadow-sm"
             >
               <Bus className="w-3.5 h-3.5" />
@@ -341,8 +196,10 @@ export default function StudentRouteAssignmentsPage() {
       />
 
       <div className="p-6 space-y-4">
-        {/* Search Bar */}
-        <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+        <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
+
+        {/* Search & Filter Bar */}
+        <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-md">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
             <input
@@ -353,9 +210,22 @@ export default function StudentRouteAssignmentsPage() {
               className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-9 pr-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
             />
           </div>
-          <span className="text-xs text-slate-500">
-            {assignments.filter((a) => a.morningRouteId).length} of {assignments.length} assigned
-          </span>
+
+          <div className="flex items-center gap-3 text-xs">
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as any)}
+              className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 font-medium text-slate-800"
+            >
+              <option value="ALL">All Students ({assignments.length})</option>
+              <option value="ASSIGNED">Assigned</option>
+              <option value="UNASSIGNED">Unassigned</option>
+            </select>
+            <span className="text-slate-500 font-mono tabular-nums">
+              {assignments.filter((a) => a.morningRouteId || a.afternoonRouteId).length} of{' '}
+              {assignments.length} assigned
+            </span>
+          </div>
         </div>
 
         {/* Table */}
@@ -367,8 +237,18 @@ export default function StudentRouteAssignmentsPage() {
                   <th className="px-4 py-3">Admission No.</th>
                   <th className="px-4 py-3">Student Name</th>
                   <th className="px-4 py-3">Class</th>
-                  <th className="px-4 py-3">🌅 Morning Pickup Route & Stop</th>
-                  <th className="px-4 py-3">🌇 Afternoon Drop Route & Stop</th>
+                  <th className="px-4 py-3">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Sun className="w-3.5 h-3.5 text-amber-500" />
+                      <span>Morning Pickup Route &amp; Stop</span>
+                    </span>
+                  </th>
+                  <th className="px-4 py-3">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Sunset className="w-3.5 h-3.5 text-indigo-500" />
+                      <span>Afternoon Drop Route &amp; Stop</span>
+                    </span>
+                  </th>
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
@@ -378,6 +258,36 @@ export default function StudentRouteAssignmentsPage() {
                     <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
                       <RefreshCw className="w-5 h-5 mx-auto animate-spin mb-2 text-amber-500" />
                       Loading student route assignments...
+                    </td>
+                  </tr>
+                ) : assignments.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-6 py-16 text-center">
+                      <div className="max-w-md mx-auto space-y-3">
+                        <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto border border-amber-200">
+                          <Users className="w-6 h-6" />
+                        </div>
+                        <h3 className="text-sm font-bold text-slate-900">
+                          No Student Route Assignments Yet
+                        </h3>
+                        <p className="text-xs text-slate-500 leading-relaxed">
+                          Once students are enrolled via the Sheet Data Hub and routes are mapped in Route Builder, map each student to their stops here.
+                        </p>
+                        <div className="flex items-center justify-center gap-3 pt-2">
+                          <Link
+                            href="/institution/data-center"
+                            className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-slate-900 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 transition"
+                          >
+                            <span>Upload Student Roster</span>
+                          </Link>
+                          <Link
+                            href="/institution/routes"
+                            className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-amber-500 text-slate-950 text-xs font-bold rounded-lg hover:bg-amber-400 transition"
+                          >
+                            <span>Create First Route</span>
+                          </Link>
+                        </div>
+                      </div>
                     </td>
                   </tr>
                 ) : filtered.length === 0 ? (
@@ -408,12 +318,14 @@ export default function StudentRouteAssignmentsPage() {
                           </span>
                         </td>
                         <td className="px-4 py-3.5">
-                          {mRoute && mStop ? (
+                          {mRoute ? (
                             <div>
-                              <span className="font-semibold text-slate-900 block">{mRoute.name}</span>
+                              <span className="font-semibold text-slate-900 block">
+                                {mRoute.name}
+                              </span>
                               <span className="text-[11px] text-amber-600 flex items-center space-x-1">
                                 <MapPin className="w-3 h-3" />
-                                <span>{mStop.name}</span>
+                                <span>{mStop?.name || 'Stop pending'}</span>
                               </span>
                             </div>
                           ) : (
@@ -421,20 +333,25 @@ export default function StudentRouteAssignmentsPage() {
                           )}
                         </td>
                         <td className="px-4 py-3.5">
-                          {aRoute && aStop ? (
+                          {aRoute ? (
                             <div>
-                              <span className="font-semibold text-slate-900 block">{aRoute.name}</span>
+                              <span className="font-semibold text-slate-900 block">
+                                {aRoute.name}
+                              </span>
                               <span className="text-[11px] text-indigo-600 flex items-center space-x-1">
                                 <MapPin className="w-3 h-3" />
-                                <span>{aStop.name}</span>
+                                <span>{aStop?.name || 'Stop pending'}</span>
                               </span>
                             </div>
                           ) : (
-                            <span className="text-slate-400 italic">No Afternoon Bus Assigned</span>
+                            <span className="text-slate-400 italic">
+                              No Afternoon Bus Assigned
+                            </span>
                           )}
                         </td>
                         <td className="px-4 py-3.5 text-right">
                           <button
+                            type="button"
                             onClick={() => openAssignModal(row)}
                             className="text-amber-600 font-bold hover:underline"
                           >
@@ -454,21 +371,31 @@ export default function StudentRouteAssignmentsPage() {
       {/* Modify Assignment Modal */}
       {selectedStudent && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 animate-in fade-in duration-200">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
               <div>
-                <h3 className="font-bold text-base text-slate-900">Assign Transportation Route</h3>
-                <p className="text-xs text-slate-500 font-mono">Student: {selectedStudent.studentName} ({selectedStudent.admissionNumber})</p>
+                <h3 className="font-bold text-base text-slate-900">
+                  Assign Transportation Route
+                </h3>
+                <p className="text-xs text-slate-500 font-mono">
+                  {selectedStudent.studentName} ({selectedStudent.admissionNumber})
+                </p>
               </div>
-              <button onClick={() => setSelectedStudent(null)} className="text-slate-400 hover:text-slate-600 text-lg font-bold">
-                &times;
+              <button
+                type="button"
+                onClick={() => setSelectedStudent(null)}
+                className="text-slate-400 hover:text-slate-600 p-1"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
 
             <form onSubmit={handleSaveAssignment} className="space-y-4 text-xs">
-              {/* Morning Section */}
               <div className="p-3 bg-amber-50/50 border border-amber-200 rounded-lg space-y-2">
-                <span className="font-bold text-amber-900 block">🌅 Morning Pickup Route & Stop</span>
+                <span className="font-bold text-amber-900 flex items-center gap-1.5">
+                  <Sun className="w-3.5 h-3.5 text-amber-600" />
+                  <span>Morning Pickup Route &amp; Stop</span>
+                </span>
                 <div>
                   <label className="block text-slate-600 text-[11px] mb-1">Morning Route</label>
                   <select
@@ -476,16 +403,16 @@ export default function StudentRouteAssignmentsPage() {
                     onChange={(e) => {
                       const newRId = e.target.value;
                       setMorningRouteId(newRId);
-                      const matchingStops = routes.find(r => r.id === newRId)?.stops;
-                      if (matchingStops && matchingStops.length > 0) {
-                        setMorningStopId(matchingStops[0].id);
-                      }
+                      const matchingStops = routes.find((r) => r.id === newRId)?.stops;
+                      setMorningStopId(matchingStops?.[0]?.id || '');
                     }}
-                    className="w-full bg-white border border-slate-200 rounded p-1.5 focus:ring-1 focus:ring-amber-500 font-medium"
+                    className="w-full bg-white border border-slate-200 rounded p-1.5 font-medium"
                   >
                     <option value="">-- No Morning Route --</option>
                     {routes.map((r) => (
-                      <option key={r.id} value={r.id}>{r.name}</option>
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                      </option>
                     ))}
                   </select>
                 </div>
@@ -495,50 +422,64 @@ export default function StudentRouteAssignmentsPage() {
                     <select
                       value={morningStopId}
                       onChange={(e) => setMorningStopId(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded p-1.5 focus:ring-1 focus:ring-amber-500 font-medium"
+                      className="w-full bg-white border border-slate-200 rounded p-1.5 font-medium"
                     >
-                      {routes.find((r) => r.id === morningRouteId)?.stops.map((s) => (
-                        <option key={s.id} value={s.id}>{s.name}</option>
-                      ))}
+                      {routes
+                        .find((r) => r.id === morningRouteId)
+                        ?.stops.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
+                          </option>
+                        ))}
                     </select>
                   </div>
                 )}
               </div>
 
-              {/* Afternoon Section */}
               <div className="p-3 bg-indigo-50/50 border border-indigo-200 rounded-lg space-y-2">
-                <span className="font-bold text-indigo-900 block">🌇 Afternoon Drop Route & Stop</span>
+                <span className="font-bold text-indigo-900 flex items-center gap-1.5">
+                  <Sunset className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>Afternoon Drop Route &amp; Stop</span>
+                </span>
                 <div>
-                  <label className="block text-slate-600 text-[11px] mb-1">Afternoon Route</label>
+                  <label className="block text-slate-600 text-[11px] mb-1">
+                    Afternoon Route
+                  </label>
                   <select
                     value={afternoonRouteId}
                     onChange={(e) => {
                       const newRId = e.target.value;
                       setAfternoonRouteId(newRId);
-                      const matchingStops = routes.find(r => r.id === newRId)?.stops;
-                      if (matchingStops && matchingStops.length > 0) {
-                        setAfternoonStopId(matchingStops[0].id);
-                      }
+                      const matchingStops = routes.find((r) => r.id === newRId)?.stops;
+                      setAfternoonStopId(matchingStops?.[0]?.id || '');
                     }}
-                    className="w-full bg-white border border-slate-200 rounded p-1.5 focus:ring-1 focus:ring-indigo-500 font-medium"
+                    className="w-full bg-white border border-slate-200 rounded p-1.5 font-medium"
                   >
                     <option value="">-- No Afternoon Route --</option>
                     {routes.map((r) => (
-                      <option key={r.id} value={r.id}>{r.name}</option>
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                      </option>
                     ))}
                   </select>
                 </div>
                 {afternoonRouteId && (
                   <div>
-                    <label className="block text-slate-600 text-[11px] mb-1">Drop-off Stop</label>
+                    <label className="block text-slate-600 text-[11px] mb-1">
+                      Drop-off Stop
+                    </label>
                     <select
                       value={afternoonStopId}
                       onChange={(e) => setAfternoonStopId(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded p-1.5 focus:ring-1 focus:ring-indigo-500 font-medium"
+                      className="w-full bg-white border border-slate-200 rounded p-1.5 font-medium"
                     >
-                      {routes.find((r) => r.id === afternoonRouteId)?.stops.map((s) => (
-                        <option key={s.id} value={s.id}>{s.name}</option>
-                      ))}
+                      {routes
+                        .find((r) => r.id === afternoonRouteId)
+                        ?.stops.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
+                          </option>
+                        ))}
                     </select>
                   </div>
                 )}
@@ -548,13 +489,13 @@ export default function StudentRouteAssignmentsPage() {
                 <button
                   type="button"
                   onClick={() => setSelectedStudent(null)}
-                  className="px-3.5 py-2 text-slate-600 hover:bg-slate-100 rounded-lg font-medium transition"
+                  className="px-3.5 py-2 text-slate-600 hover:bg-slate-100 rounded-lg font-medium"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg transition shadow-sm"
+                  className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg shadow-sm"
                 >
                   Confirm Assignment
                 </button>

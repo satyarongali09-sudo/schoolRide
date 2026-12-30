@@ -1,62 +1,108 @@
-import React from 'react';
-import { View, Text, StyleSheet, SafeAreaView, ScrollView } from 'react-native';
+import React, { useState } from 'react';
+import {
+  View,
+  StyleSheet,
+  ScrollView,
+  Alert,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Text, TextInput } from '../../components/ChalkText';
+import { Ionicons } from '@expo/vector-icons';
 import { Header } from '../../components/Header';
 import { BigButton } from '../../components/BigButton';
 import { studentBoardingService } from '../../services/student-boarding.service';
+import { tripService } from '../../services/trip.service';
+import { locationService } from '../../services/location.service';
+import { colors, radii, spacing, typography } from '../../theme';
 
 interface TripSummaryScreenProps {
   onReturnHome: () => void;
 }
 
 export const TripSummaryScreen: React.FC<TripSummaryScreenProps> = ({ onReturnHome }) => {
+  const trip = tripService.getCachedActiveTrip();
   const manifest = studentBoardingService.getManifest();
-  const boardedCount = manifest.filter((s) => s.boardingStatus === 'BOARDED' || s.boardingStatus === 'DROPPED').length;
-  const absentCount = manifest.filter((s) => s.boardingStatus === 'ABSENT').length;
+  const boardedOrDropped = manifest.filter(
+    (s) => s.boardingStatus === 'BOARDED' || s.boardingStatus === 'DROPPED'
+  ).length;
+  const absentCount = manifest.filter(
+    (s) => s.boardingStatus === 'ABSENT' || s.boardingStatus === 'NO_SHOW'
+  ).length;
+  const pendingCount = studentBoardingService.getUnresolvedCount();
+
+  const [closingOdometer, setClosingOdometer] = useState('42195');
+  const [completing, setCompleting] = useState(false);
+
+  const handleCloseShift = async () => {
+    setCompleting(true);
+    await locationService.stopTracking();
+    if (trip) {
+      const res = await tripService.completeTrip(trip.id, pendingCount);
+      setCompleting(false);
+      if (!res.success) {
+        Alert.alert('Reconciliation Required', res.message);
+        return;
+      }
+      Alert.alert('Trip Archived', res.message, [{ text: 'Done', onPress: onReturnHome }]);
+    } else {
+      setCompleting(false);
+      onReturnHome();
+    }
+  };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <Header title="Trip Completed" role="DRIVER" />
+    <SafeAreaView style={styles.container} edges={['bottom']}>
+      <Header title="Trip Summary & Closeout" role="DRIVER" />
 
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.card}>
-          <Text style={styles.checkIcon}>✓</Text>
-          <Text style={styles.title}>Morning Shift Finished</Text>
-          <Text style={styles.subtitle}>All scheduled stops completed and passenger custody verified.</Text>
+          <Ionicons name="checkmark-circle" size={54} color={colors.successLight} />
+          <Text style={styles.title}>Shift Summary</Text>
+          <Text style={styles.subtitle}>
+            Verify passenger custody tally and closing odometer reading.
+          </Text>
 
           <View style={styles.metricsGrid}>
             <View style={styles.metricBox}>
-              <Text style={styles.metricVal}>4 / 4</Text>
-              <Text style={styles.metricLabel}>Stops Completed</Text>
+              <Text style={styles.metricVal}>{trip?.stops.length || 4}</Text>
+              <Text style={styles.metricLabel}>Route Stops</Text>
             </View>
 
             <View style={styles.metricBox}>
-              <Text style={styles.metricVal}>{boardedCount}</Text>
+              <Text style={styles.metricVal}>{boardedOrDropped}</Text>
               <Text style={styles.metricLabel}>Students Handled</Text>
             </View>
 
             <View style={styles.metricBox}>
-              <Text style={styles.metricVal}>14.2 km</Text>
-              <Text style={styles.metricLabel}>Total Distance</Text>
+              <Text style={styles.metricVal}>{absentCount}</Text>
+              <Text style={styles.metricLabel}>Absent / No-Show</Text>
             </View>
 
             <View style={styles.metricBox}>
-              <Text style={styles.metricVal}>42 min</Text>
-              <Text style={styles.metricLabel}>Trip Duration</Text>
+              <Text style={[styles.metricVal, pendingCount > 0 && { color: colors.dangerLight }]}>
+                {pendingCount}
+              </Text>
+              <Text style={styles.metricLabel}>Pending</Text>
             </View>
           </View>
 
-          <View style={styles.auditRow}>
-            <Text style={styles.auditLabel}>Custody Status:</Text>
-            <Text style={styles.auditVal}>
-              {boardedCount} Boarded &bull; {absentCount} Reported Absent &bull; 0 Unaccounted
-            </Text>
+          <View style={styles.odoWrap}>
+            <Text style={styles.odoLabel}>Closing Odometer (km)</Text>
+            <TextInput
+              style={styles.odoInput}
+              value={closingOdometer}
+              onChangeText={setClosingOdometer}
+              keyboardType="numeric"
+            />
           </View>
         </View>
 
         <BigButton
-          title="Return to Driver Command Deck"
+          title={completing ? 'Closing Trip...' : 'Complete Shift & Return Home'}
+          icon="checkmark-done"
           variant="primary"
-          onPress={onReturnHome}
+          loading={completing}
+          onPress={handleCloseShift}
         />
       </ScrollView>
     </SafeAreaView>
@@ -64,85 +110,43 @@ export const TripSummaryScreen: React.FC<TripSummaryScreenProps> = ({ onReturnHo
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#090d16',
-  },
-  scroll: {
-    padding: 16,
-  },
+  container: { flex: 1, backgroundColor: colors.background },
+  scroll: { padding: spacing.lg, paddingBottom: spacing.huge },
   card: {
-    backgroundColor: '#0f172a',
-    borderRadius: 16,
-    padding: 24,
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    padding: 22,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#334155',
-    marginBottom: 20,
+    borderColor: colors.border,
+    marginBottom: 16,
   },
-  checkIcon: {
-    fontSize: 48,
-    color: '#10b981',
-    fontWeight: '900',
-    marginBottom: 8,
-  },
-  title: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: '#ffffff',
-  },
-  subtitle: {
-    fontSize: 13,
-    color: '#94a3b8',
-    textAlign: 'center',
-    marginTop: 4,
-    marginBottom: 20,
-  },
-  metricsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    width: '100%',
-    marginBottom: 20,
-  },
+  title: { fontSize: 22, fontWeight: typography.fontWeight.black, color: colors.textPrimary, marginTop: 8 },
+  subtitle: { fontSize: 13, color: colors.textSecondary, textAlign: 'center', marginTop: 4, marginBottom: 20 },
+  metricsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, width: '100%', marginBottom: 18 },
   metricBox: {
     flexBasis: '47%',
-    backgroundColor: '#1e293b',
-    borderRadius: 12,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: radii.md,
     padding: 14,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: colors.border,
   },
-  metricVal: {
-    fontSize: 20,
-    fontWeight: '900',
-    color: '#f59e0b',
-  },
-  metricLabel: {
-    fontSize: 11,
-    color: '#94a3b8',
-    marginTop: 4,
-  },
-  auditRow: {
-    backgroundColor: '#064e3b20',
+  metricVal: { fontSize: 22, fontWeight: typography.fontWeight.black, color: colors.primaryLight, fontVariant: ['tabular-nums'] },
+  metricLabel: { fontSize: 11, color: colors.textSecondary, marginTop: 4 },
+  odoWrap: { width: '100%' },
+  odoLabel: { fontSize: 12, color: colors.textSecondary, fontWeight: typography.fontWeight.bold, marginBottom: 4 },
+  odoInput: {
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: radii.md,
     borderWidth: 1,
-    borderColor: '#10b981',
-    borderRadius: 10,
-    padding: 12,
-    width: '100%',
-    alignItems: 'center',
-  },
-  auditLabel: {
-    fontSize: 11,
-    color: '#34d399',
-    fontWeight: '800',
-    letterSpacing: 1,
-  },
-  auditVal: {
-    fontSize: 12,
-    color: '#ffffff',
-    fontWeight: '700',
-    marginTop: 2,
+    borderColor: colors.border,
+    color: colors.textPrimary,
+    height: 46,
+    paddingHorizontal: 14,
+    fontFamily: typography.fontFamily.mono,
+    fontSize: 16,
+    fontWeight: typography.fontWeight.bold,
   },
 });

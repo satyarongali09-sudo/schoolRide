@@ -1,34 +1,14 @@
 /**
  * SchoolRide Mobile Design Tokens — Spacing & Layout
- * 4px harmonic grid system for consistent margins, paddings, and touch targets.
+ * Re-exported from @schoolride/types so mobile and web share the same 4px harmonic grid.
  */
 
-export const spacing = {
-  xxs: 2,
-  xs: 4,
-  sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 20,
-  xxl: 24,
-  xxxl: 32,
-  huge: 48,
-} as const;
+import {
+  SCHOOLRIDE_SPACING,
+  SCHOOLRIDE_LAYOUT,
+  SCHOOLRIDE_RADII,
+} from '@schoolride/types';
 
-export const layout = {
-  screenPadding: 16,
-  cardPadding: 20,
-  minTouchTarget: 48, // 48dp Android touch target guideline
-  inputHeight: 52,
-  buttonHeight: 52,
-  largeButtonHeight: 64,
-} as const;
-
-export const radii = {
-  xs: 4,
-  sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 24,
-  full: 9999,
-} as const;
+export const spacing = SCHOOLRIDE_SPACING;
+export const layout = SCHOOLRIDE_LAYOUT;
+export const radii = SCHOOLRIDE_RADII;

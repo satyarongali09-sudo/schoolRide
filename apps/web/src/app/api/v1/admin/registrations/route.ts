@@ -1,11 +1,41 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { createClient as createServerClient } from '@/lib/supabase/server';
 import { createServiceRoleClient } from '@/lib/supabase/service-role';
+
+async function requireSuperAdmin() {
+  const serverSupabase = await createServerClient();
+  const { data: { user }, error } = await serverSupabase.auth.getUser();
+  if (error || !user) {
+    return { ok: false as const, response: NextResponse.json({ success: false, error: 'Authentication required' }, { status: 401 }) };
+  }
+  const { data: roles } = await serverSupabase
+    .from('user_roles')
+    .select('role')
+    .eq('profile_id', user.id)
+    .eq('role', 'SUPER_ADMIN');
+  if (!roles || roles.length === 0) {
+    return { ok: false as const, response: NextResponse.json({ success: false, error: 'Forbidden: SUPER_ADMIN role required' }, { status: 403 }) };
+  }
+  return { ok: true as const, user };
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ALLOWED_REG_STATUSES = new Set(['PENDING_APPROVAL', 'ACTIVE', 'SUSPENDED']);
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireSuperAdmin();
+    if (!auth.ok) return auth.response;
     const supabase = createServiceRoleClient();
     const { searchParams } = new URL(req.url);
     const status = searchParams.get('status');
+
+    if (status && !ALLOWED_REG_STATUSES.has(status)) {
+      return NextResponse.json(
+        { success: false, error: 'Invalid status filter' },
+        { status: 400 }
+      );
+    }
 
     let query = supabase
       .from('institution_registrations')
@@ -39,16 +69,23 @@ export async function GET(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const supabase = createServiceRoleClient();
-    const body = await req.json();
-    const { registrationId, action, rejectionReason } = body;
+    const auth = await requireSuperAdmin();
+    if (!auth.ok) return auth.response;
+    let body: any;
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json({ success: false, error: 'Malformed JSON body' }, { status: 400 });
+    }
+    const { registrationId, action, rejectionReason } = body || {};
 
-    if (!registrationId || !['APPROVE', 'REJECT'].includes(action)) {
+    if (!registrationId || !UUID_RE.test(String(registrationId)) || !['APPROVE', 'REJECT'].includes(action)) {
       return NextResponse.json(
-        { success: false, error: 'registrationId and valid action (APPROVE|REJECT) are required' },
+        { success: false, error: 'Valid UUID registrationId and action (APPROVE|REJECT) are required' },
         { status: 400 }
       );
     }
+    const supabase = createServiceRoleClient();
 
     // 1. Fetch current registration
     const { data: reg, error: fetchErr } = await supabase
@@ -65,6 +102,13 @@ export async function PATCH(req: NextRequest) {
     }
 
     const newStatus = action === 'APPROVE' ? 'ACTIVE' : 'SUSPENDED';
+
+    if (reg.status === newStatus) {
+      return NextResponse.json(
+        { success: false, error: `Registration is already ${newStatus}.` },
+        { status: 409 }
+      );
+    }
 
     // 2. Update institution registration
     const { error: updateRegErr } = await supabase

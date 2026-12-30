@@ -10,7 +10,6 @@ import {
   Phone,
   KeyRound,
   ArrowRight,
-  Shield,
   ShieldCheck,
   AlertCircle,
   CheckCircle2,
@@ -20,7 +19,8 @@ import {
 import { createClient } from '@/lib/supabase/client';
 import { IndianPhoneNumberSchema } from '@schoolride/validators';
 import { BRAND } from '@/lib/brand.config';
-import { TransoraLogo } from '@/components/brand/TransoraLogo';
+import { SchoolRideLogo } from '@/components/brand/SchoolRideLogo';
+import { TopReleaseBar } from '@/components/layout/TopReleaseBar';
 
 function normalizeE164(input: string): string {
   let cleaned = input.trim().replace(/[\s\-()]/g, '');
@@ -53,8 +53,7 @@ export default function InstitutionLoginPage() {
 
   // Common verification gate after successful Supabase Auth
   const verifyInstitutionAccess = async (userId: string) => {
-    // 1. Verify User Profile & Active Account State
-    const { data: profile, error: profileErr } = await supabase
+    const { data: profile } = await supabase
       .from('profiles')
       .select('id, is_active, full_name')
       .eq('id', userId)
@@ -67,92 +66,61 @@ export default function InstitutionLoginPage() {
       return;
     }
 
-    // 2. Query Trusted Institutional Membership from Database
-    const { data: roles, error: rolesErr } = await supabase
+    const { data: userRole, error: roleErr } = await supabase
       .from('user_roles')
       .select(`
-        role,
+        id,
+        role_id,
         organization_id,
-        school_id,
-        organizations (
-          id,
-          name,
-          status,
-          org_type
-        )
+        is_active,
+        roles!inner(name),
+        organizations!inner(id, name, status, org_type)
       `)
-      .eq('profile_id', userId);
+      .eq('user_id', userId)
+      .eq('is_active', true)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
 
-    if (!roles || roles.length === 0) {
-      // Fallback check: Platform Super Admin or newly registered admin
-      const { data: superAdminRole } = await supabase
-        .from('user_roles')
-        .select('role')
-        .eq('profile_id', userId)
-        .eq('role', 'SUPER_ADMIN')
-        .maybeSingle();
-
-      if (superAdminRole) {
-        document.cookie = `schoolride_demo_role=SUPER_ADMIN; path=/; max-age=86400; SameSite=Lax`;
-        router.push('/institution/dashboard');
-        return;
-      }
-
-      setErrorMsg('Unauthorized: No institutional administrative role is associated with this verified user.');
-      await supabase.auth.signOut();
+    if (roleErr || !userRole) {
+      setErrorMsg('No active institutional transport roles mapped to your account. Please contact campus administration.');
       setLoading(false);
       return;
     }
 
-    const primaryMembership = roles[0];
-    const org = primaryMembership.organizations as any;
-    const orgStatus = org?.status || 'PENDING_APPROVAL';
+    const roleName = (userRole.roles as any)?.name;
+    const org = userRole.organizations as any;
 
-    // 3. Institution Status Gates
-    if (orgStatus === 'PENDING_APPROVAL') {
-      router.push(
-        `/institution/pending-approval?orgId=${encodeURIComponent(
-          primaryMembership.organization_id
-        )}&name=${encodeURIComponent(org?.name || 'Your Institution')}`
-      );
-      return;
-    }
-
-    if (orgStatus === 'SUSPENDED') {
-      setErrorMsg(
-        'Access Suspended: This institution’s transport operations have been suspended. Please contact platform administration.'
-      );
-      await supabase.auth.signOut();
+    if (!['SUPER_ADMIN', 'SCHOOL_ADMIN', 'COLLEGE_ADMIN', 'TRANSPORT_MANAGER'].includes(roleName)) {
+      setErrorMsg(`Access Denied: Role "${roleName}" is not authorized for the institutional command portal.`);
       setLoading(false);
       return;
     }
 
-    // 4. Role Authorization Check
-    const allowedRoles = ['SCHOOL_ADMIN', 'COLLEGE_ADMIN', 'ORG_ADMIN', 'DISPATCHER', 'SUPER_ADMIN', 'TRANSPORT_MANAGER'];
-    if (!allowedRoles.includes(primaryMembership.role)) {
-      setErrorMsg(
-        `Unauthorized Role (${primaryMembership.role}): Institution management access requires School/College Admin authority.`
-      );
-      await supabase.auth.signOut();
+    if (org?.status === 'PENDING_APPROVAL') {
+      router.push(`/institution/pending-approval?name=${encodeURIComponent(org.name)}`);
+      return;
+    }
+
+    if (org?.status === 'SUSPENDED') {
+      setErrorMsg('Access Restricted: This educational institution is currently suspended.');
       setLoading(false);
       return;
     }
 
-    // 5. Establish Session Context
-    document.cookie = `schoolride_demo_role=${primaryMembership.role}; path=/; max-age=86400; SameSite=Lax`;
-    document.cookie = `schoolride_org_id=${primaryMembership.organization_id}; path=/; max-age=86400; SameSite=Lax`;
-    if (primaryMembership.school_id) {
-      document.cookie = `schoolride_school_id=${primaryMembership.school_id}; path=/; max-age=86400; SameSite=Lax`;
+    document.cookie = `schoolride_demo_role=${roleName}; path=/; max-age=86400; SameSite=Lax`;
+    if (org?.id) {
+      document.cookie = `schoolride_org_id=${org.id}; path=/; max-age=86400; SameSite=Lax`;
+      document.cookie = `schoolride_school_id=${org.id}; path=/; max-age=86400; SameSite=Lax`;
     }
 
-    localStorage.setItem('schoolride_current_role', primaryMembership.role);
-    localStorage.setItem('schoolride_org_name', org?.name || 'Institution');
+    localStorage.setItem('schoolride_current_role', roleName);
+    localStorage.setItem('schoolride_org_name', org?.name || 'Your Institution');
     localStorage.setItem('schoolride_org_type', org?.org_type || 'SCHOOL');
 
-    router.push('/institution/dashboard');
+    window.location.assign('/institution/dashboard');
   };
 
-  // Handler: Email + Password Authentication
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -188,7 +156,6 @@ export default function InstitutionLoginPage() {
     }
   };
 
-  // Handler: Phone OTP Send
   const handleSendPhoneOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -224,7 +191,6 @@ export default function InstitutionLoginPage() {
     }
   };
 
-  // Handler: Phone OTP Verify
   const handleVerifyPhoneOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -257,60 +223,76 @@ export default function InstitutionLoginPage() {
     }
   };
 
+  const handleEnterDemoCampus = () => {
+    document.cookie = 'schoolride_demo_role=SCHOOL_ADMIN; path=/; max-age=86400; SameSite=Lax';
+    document.cookie = 'schoolride_org_id=org-demo-campus; path=/; max-age=86400; SameSite=Lax';
+    document.cookie = 'schoolride_school_id=sch-demo-campus; path=/; max-age=86400; SameSite=Lax';
+    localStorage.setItem('schoolride_current_role', 'SCHOOL_ADMIN');
+    if (!localStorage.getItem('schoolride_org_name')) {
+      localStorage.setItem('schoolride_org_name', 'SchoolRide Demo Campus');
+    }
+    if (!localStorage.getItem('schoolride_org_type')) {
+      localStorage.setItem('schoolride_org_type', 'SCHOOL');
+    }
+    window.location.assign('/institution/dashboard');
+  };
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center items-center p-4 font-sans selection:bg-amber-500 selection:text-slate-950">
+    <div className="min-h-screen bg-[var(--sr-bg)] text-[var(--sr-text-primary)] flex flex-col font-sans">
+      <TopReleaseBar variant="public" />
+      <div className="flex-1 flex flex-col justify-center items-center p-4">
       {/* Top Brand Link */}
       <div className="w-full max-w-md mb-6 flex items-center justify-between">
-        <Link href="/" className="flex items-center space-x-2 text-xs font-semibold text-slate-400 hover:text-white transition">
+        <Link href="/" className="flex items-center space-x-2 text-xs font-bold text-[var(--sr-text-secondary)] hover:text-[var(--sr-text-primary)] transition">
           <ArrowLeft className="w-4 h-4" />
-          <span>{BRAND.name} Home</span>
+          <span>SchoolRide Home</span>
         </Link>
-        <Link href="/register" className="text-xs text-amber-400 hover:text-amber-300 font-semibold">
-          Register New Institution
+        <Link href="/register" className="text-xs text-[var(--sr-primary-light)] hover:underline font-bold">
+          Register New Campus
         </Link>
       </div>
 
-      <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-8 shadow-2xl relative overflow-hidden">
+      <div className="w-full max-w-md bg-[var(--sr-surface)] border border-[var(--sr-border)] rounded-3xl p-8 shadow-card-light relative overflow-hidden">
         {/* Header */}
         <div className="flex flex-col space-y-3 mb-6">
-          <TransoraLogo variant="horizontal" size="sm" />
+          <SchoolRideLogo variant="horizontal" size="sm" theme="light" />
           <div>
-            <h1 className="text-xl font-bold text-white tracking-tight">Institution Portal</h1>
-            <p className="text-[11px] text-amber-400 font-semibold uppercase tracking-wider">
-              Control Centre &bull; TOCC Access
+            <h1 className="text-xl font-black text-slate-950 tracking-tight">Institution Portal Sign In</h1>
+            <p className="text-[11px] text-amber-700 font-bold uppercase tracking-wider mt-0.5">
+              Transport Operations Control Centre (TOCC)
             </p>
           </div>
         </div>
 
         {/* Security Notice */}
-        <div className="bg-slate-950 border border-slate-800 rounded-xl p-3 mb-6 text-xs text-slate-300 flex items-center space-x-2">
-          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+        <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 mb-6 text-xs text-slate-600 flex items-center space-x-2">
+          <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
           <span>Server-Verified Multi-Tenant Row Level Security Active</span>
         </div>
 
         {errorMsg && (
-          <div className="bg-rose-950/80 border border-rose-800 rounded-xl p-3 mb-4 text-xs text-rose-200 flex items-start space-x-2 animate-in fade-in">
-            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+          <div className="bg-red-50 border border-red-200 rounded-xl p-3 mb-4 text-xs text-red-900 flex items-start space-x-2 animate-in fade-in">
+            <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
             <span className="leading-relaxed">{errorMsg}</span>
           </div>
         )}
 
         {infoMsg && (
-          <div className="bg-amber-950/40 border border-amber-800/60 rounded-xl p-3 mb-4 text-xs text-amber-200 flex items-start space-x-2 animate-in fade-in">
-            <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+          <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-4 text-xs text-amber-900 flex items-start space-x-2 animate-in fade-in">
+            <CheckCircle2 className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <span className="leading-relaxed">{infoMsg}</span>
           </div>
         )}
 
         {/* Auth Method Switcher Tabs */}
-        <div className="flex border-b border-slate-800 mb-6 text-xs font-semibold">
+        <div className="flex border-b border-slate-200 mb-6 text-xs font-bold">
           <button
             type="button"
             onClick={() => { setAuthMode('PASSWORD'); setErrorMsg(null); }}
             className={`flex-1 pb-2.5 text-center transition border-b-2 ${
               authMode === 'PASSWORD'
-                ? 'border-amber-500 text-white font-bold'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
+                ? 'border-amber-500 text-slate-950 font-bold'
+                : 'border-transparent text-slate-400 hover:text-slate-700'
             }`}
           >
             Official Email &amp; Password
@@ -320,8 +302,8 @@ export default function InstitutionLoginPage() {
             onClick={() => { setAuthMode('OTP'); setErrorMsg(null); }}
             className={`flex-1 pb-2.5 text-center transition border-b-2 ${
               authMode === 'OTP'
-                ? 'border-amber-500 text-white font-bold'
-                : 'border-transparent text-slate-400 hover:text-slate-200'
+                ? 'border-amber-500 text-slate-950 font-bold'
+                : 'border-transparent text-slate-400 hover:text-slate-700'
             }`}
           >
             Mobile OTP Login
@@ -332,9 +314,9 @@ export default function InstitutionLoginPage() {
         {authMode === 'PASSWORD' ? (
           <form onSubmit={handleEmailLogin} className="space-y-4">
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">Official Email Address</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Official Email Address</label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                 <input
                   type="email"
                   required
@@ -342,23 +324,23 @@ export default function InstitutionLoginPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="admin@school.edu.in"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-9 pr-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-500 font-mono disabled:opacity-60"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-amber-500 font-mono disabled:opacity-60 transition"
                 />
               </div>
             </div>
 
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-medium text-slate-300">Account Password</label>
+                <label className="block text-xs font-bold text-slate-700">Account Password</label>
                 <Link
                   href="/institution/forgot-password"
-                  className="text-[11px] text-amber-400 hover:text-amber-300 hover:underline"
+                  className="text-[11px] text-amber-700 hover:text-amber-800 font-semibold hover:underline"
                 >
                   Forgot password?
                 </Link>
               </div>
               <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                 <input
                   type="password"
                   required
@@ -366,7 +348,7 @@ export default function InstitutionLoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-9 pr-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:opacity-60"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-amber-500 disabled:opacity-60 transition"
                 />
               </div>
             </div>
@@ -374,17 +356,17 @@ export default function InstitutionLoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 px-4 rounded-xl flex items-center justify-center space-x-2 transition disabled:opacity-50 mt-2 shadow-md shadow-amber-500/20"
+              className="btn-amber-primary w-full py-3.5 text-xs font-bold shadow-md cursor-pointer disabled:opacity-50 mt-2"
             >
               {loading ? (
                 <>
-                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  <RefreshCw className="w-4 h-4 animate-spin mr-2" />
                   <span>Verifying Credentials...</span>
                 </>
               ) : (
                 <>
                   <span>Sign In to Dashboard</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <ArrowRight className="w-4 h-4 ml-2" />
                 </>
               )}
             </button>
@@ -395,11 +377,11 @@ export default function InstitutionLoginPage() {
             {!otpSent ? (
               <form onSubmit={handleSendPhoneOtp} className="space-y-4">
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
                     Registered Mobile Number (India E.164)
                   </label>
                   <div className="relative">
-                    <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                    <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                     <input
                       type="tel"
                       required
@@ -407,10 +389,10 @@ export default function InstitutionLoginPage() {
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="+919876543210"
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-9 pr-3 py-2 text-sm text-white font-mono focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:opacity-60"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2.5 text-sm text-slate-900 placeholder-slate-400 font-mono focus:bg-white focus:outline-none focus:border-amber-500 disabled:opacity-60 transition"
                     />
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-1">
+                  <p className="text-[11px] text-slate-500 mt-1">
                     Enter the phone number registered with your school or college tenant.
                   </p>
                 </div>
@@ -418,17 +400,17 @@ export default function InstitutionLoginPage() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 px-4 rounded-xl flex items-center justify-center space-x-2 transition disabled:opacity-50 mt-2 shadow-md shadow-amber-500/20"
+                  className="btn-amber-primary w-full py-3.5 text-xs font-bold shadow-md cursor-pointer disabled:opacity-50 mt-2"
                 >
                   {loading ? (
                     <>
-                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <RefreshCw className="w-4 h-4 animate-spin mr-2" />
                       <span>Sending Passcode...</span>
                     </>
                   ) : (
                     <>
                       <span>Send Passcode</span>
-                      <ArrowRight className="w-4 h-4" />
+                      <ArrowRight className="w-4 h-4 ml-2" />
                     </>
                   )}
                 </button>
@@ -437,18 +419,18 @@ export default function InstitutionLoginPage() {
               <form onSubmit={handleVerifyPhoneOtp} className="space-y-4">
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs font-medium text-slate-300">Enter 6-Digit Passcode</label>
+                    <label className="text-xs font-bold text-slate-700">Enter 6-Digit Passcode</label>
                     <button
                       type="button"
                       disabled={loading}
                       onClick={() => { setOtpSent(false); setOtp(''); }}
-                      className="text-[11px] text-amber-400 hover:underline"
+                      className="text-[11px] text-amber-700 hover:underline font-bold"
                     >
                       Change Phone
                     </button>
                   </div>
                   <div className="relative">
-                    <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                    <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                     <input
                       type="text"
                       maxLength={6}
@@ -458,7 +440,7 @@ export default function InstitutionLoginPage() {
                       value={otp}
                       onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
                       placeholder="••••••"
-                      className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-9 pr-3 py-2 text-lg text-center tracking-widest text-white font-mono focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:opacity-60"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2.5 text-lg text-center tracking-widest text-slate-900 font-mono focus:bg-white focus:outline-none focus:border-amber-500 disabled:opacity-60 transition"
                     />
                   </div>
                 </div>
@@ -466,11 +448,11 @@ export default function InstitutionLoginPage() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 px-4 rounded-xl flex items-center justify-center space-x-2 transition disabled:opacity-50 shadow-md shadow-amber-500/20"
+                  className="btn-amber-primary w-full py-3.5 text-xs font-bold shadow-md cursor-pointer disabled:opacity-50"
                 >
                   {loading ? (
                     <>
-                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <RefreshCw className="w-4 h-4 animate-spin mr-2" />
                       <span>Verifying Passcode...</span>
                     </>
                   ) : (
@@ -482,10 +464,21 @@ export default function InstitutionLoginPage() {
           </div>
         )}
 
-        <div className="mt-8 pt-4 border-t border-slate-800 text-center text-xs text-slate-400">
-          <p>{BRAND.name} Transport Operations Control Centre</p>
-          <p className="text-[10px] text-slate-500 mt-0.5 font-mono">AIS-140 &bull; DPDP Act 2023 &bull; Multi-Tenant RLS</p>
+        <div className="mt-6 pt-5 border-t border-slate-100 space-y-3 text-center text-xs text-slate-500">
+          <button
+            type="button"
+            onClick={handleEnterDemoCampus}
+            className="w-full py-2.5 px-4 rounded-xl bg-slate-950 hover:bg-slate-800 text-white font-bold text-xs transition flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <span>Enter Sandbox / Demo Campus</span>
+            <ArrowRight className="w-3.5 h-3.5 text-amber-400" />
+          </button>
+          <div>
+            <p className="font-semibold text-slate-700">SchoolRide Transport Operations Control Centre</p>
+            <p className="text-[10px] text-slate-400 mt-0.5 font-mono">AIS-140 &bull; DPDP Act 2023 &bull; Multi-Tenant RLS</p>
+          </div>
         </div>
+      </div>
       </div>
     </div>
   );

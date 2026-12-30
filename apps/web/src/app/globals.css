@@ -1,109 +1,191 @@
 @import "tailwindcss";
 
 :root {
-  --foreground-rgb: 248, 250, 252;
-  --bg-twilight-start: #08233C;
-  --bg-twilight-mid: #051A2E;
-  --bg-twilight-end: #030F1C;
-  --accent-cyan: #38BDF8;
-  --accent-blue: #0284C7;
-  --accent-emerald: #10B981;
+  --sr-bg: #FAF7F2;
+  --sr-surface: #FFFFFF;
+  --sr-surface-elevated: #F4EFE6;
+  --sr-surface-high: #EDE6DA;
+  --sr-surface-highlight: #E7DFD2;
+  --sr-border: #E5DDD0;
+  --sr-border-focus: #D97706;
+  --sr-border-subtle: #F0EAE0;
+
+  --sr-primary: #F6BD41;
+  --sr-primary-dark: #D97706;
+  --sr-primary-light: #B45309;
+  --sr-primary-soft: #FEF6DC;
+  --sr-primary-ink: #92400E;
+
+  --sr-success: #2E9E76;
+  --sr-success-light: #15803D;
+  --sr-success-bg: #E3F7EE;
+  --sr-warning: #E59A24;
+  --sr-warning-bg: #FEF3D6;
+  --sr-danger: #E05263;
+  --sr-danger-light: #BE123C;
+  --sr-danger-bg: #FDE8EB;
+  --sr-info: #4B91D6;
+  --sr-info-light: #1D64A8;
+  --sr-info-bg: #E6F3FC;
+  --sr-lavender: #8B72CE;
+  --sr-lavender-bg: #F1ECFC;
+  --sr-lavender-ink: #5B3FA6;
+
+  --sr-text-primary: #1F2937;
+  --sr-text-secondary: #526071;
+  --sr-text-muted: #7B8794;
+  --sr-text-inverse: #1F2937;
+  --sr-text-on-solid: #FFFFFF;
+
+  --sr-role-driver: #F6BD41;
+  --sr-role-attendant: #4B91D6;
+  --sr-role-parent: #2E9E76;
+  --sr-role-admin: #1F2937;
+}
+
+@theme inline {
+  --font-sans: var(--sr-font-sans, var(--font-sans)), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--sr-font-display, var(--font-display)), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--sr-font-mono, var(--font-mono)), ui-monospace, monospace;
 }
 
 body {
-  color: rgb(var(--foreground-rgb));
-  background-color: var(--bg-twilight-end);
+  color: var(--sr-text-primary);
+  background-color: var(--sr-bg);
+  font-family: var(--sr-font-sans, var(--font-sans)), system-ui, sans-serif;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
 }
 
-/* Navix Oceanic Twilight Sky Gradient */
-.bg-navix-twilight {
-  background: radial-gradient(circle at 50% -10%, #15456E 0%, #0B2C49 32%, #061E34 65%, #030F1C 100%);
+*:focus-visible {
+  outline: 2px solid var(--sr-primary-dark);
+  outline-offset: 2px;
 }
 
-.bg-navix-deep {
-  background: linear-gradient(180deg, #030F1C 0%, #041424 50%, #020B14 100%);
+/* Warm Pastel Card Shadows */
+.shadow-card-light {
+  box-shadow:
+    0 1px 2px rgba(31, 41, 55, 0.04),
+    0 4px 14px -2px rgba(31, 41, 55, 0.05);
 }
 
-/* Subtle Angled Ray Lines in Twilight Sky */
-.bg-ray-pattern {
-  background-image: 
-    linear-gradient(125deg, rgba(56, 189, 248, 0.04) 0%, transparent 40%),
-    linear-gradient(235deg, rgba(14, 165, 233, 0.04) 0%, transparent 40%);
+.shadow-card-hover {
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Navix Frosted Glass Panels */
-.glass-navix {
-  background: rgba(255, 255, 255, 0.07);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 20px 50px -10px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.05);
+.shadow-card-hover:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 4px 6px -1px rgba(31, 41, 55, 0.06),
+    0 16px 32px -4px rgba(31, 41, 55, 0.09);
 }
 
-.glass-navix-elevated {
-  background: rgba(255, 255, 255, 0.09);
-  backdrop-filter: blur(32px);
-  -webkit-backdrop-filter: blur(32px);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: 0 25px 60px -12px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.08);
+.shadow-elevated-light {
+  box-shadow:
+    0 10px 30px -5px rgba(31, 41, 55, 0.08),
+    0 4px 12px -2px rgba(31, 41, 55, 0.04),
+    0 0 0 1px var(--sr-border);
 }
 
-.glass-navix-pill {
-  background: rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4);
+/* Frosted Glass - Warm Ivory Aesthetic */
+.glass-light {
+  background: rgba(250, 247, 242, 0.9);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--sr-border);
+  box-shadow: 0 8px 32px -4px rgba(31, 41, 55, 0.05);
 }
 
-/* Navix Pill Button with Arrow Icon */
-.btn-navix-primary {
-  background: #FFFFFF;
-  color: #031220;
+.glass-card-light {
+  background: var(--sr-surface);
+  border: 1px solid var(--sr-border);
+}
+
+.glass-pill-light {
+  background: var(--sr-surface);
+  border: 1px solid var(--sr-border);
+  box-shadow: 0 2px 8px rgba(31, 41, 55, 0.04);
+}
+
+/* Primary Sunflower Button (Synced with Mobile BigButton) */
+.btn-amber-primary {
+  background: var(--sr-primary);
+  color: var(--sr-text-inverse);
+  font-weight: 800;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+  box-shadow: 0 4px 14px -1px rgba(217, 119, 6, 0.28);
+}
+
+.btn-amber-primary:hover {
+  background: var(--sr-primary-dark);
+  color: var(--sr-text-on-solid);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px 0 rgba(217, 119, 6, 0.35);
+}
+
+.btn-amber-primary:active {
+  transform: scale(0.97);
+}
+
+/* Secondary Charcoal Button */
+.btn-navy-secondary {
+  background: var(--sr-text-primary);
+  color: var(--sr-text-on-solid);
+  font-weight: 700;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s ease, box-shadow 0.2s ease;
+  box-shadow: 0 4px 14px -1px rgba(31, 41, 55, 0.2);
+}
+
+.btn-navy-secondary:hover {
+  background: #111827;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px 0 rgba(31, 41, 55, 0.28);
+}
+
+.btn-navy-secondary:active {
+  transform: scale(0.97);
+}
+
+/* Subtle Outline Light Button */
+.btn-outline-light {
+  background: var(--sr-surface);
+  color: var(--sr-text-primary);
   font-weight: 600;
   border-radius: 9999px;
+  border: 1px solid var(--sr-border);
   display: inline-flex;
   align-items: center;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-  box-shadow: 0 4px 20px -2px rgba(255, 255, 255, 0.25);
+  justify-content: center;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s ease, border-color 0.2s ease;
+  box-shadow: 0 1px 3px rgba(31, 41, 55, 0.04);
 }
 
-.btn-navix-primary:hover {
+.btn-outline-light:hover {
+  background: var(--sr-surface-elevated);
+  border-color: var(--sr-border-focus);
   transform: translateY(-1px);
-  box-shadow: 0 6px 25px 0 rgba(255, 255, 255, 0.35);
-  background: #F8FAFC;
 }
 
-.btn-navix-primary:active {
-  transform: scale(0.98);
+.btn-outline-light:active {
+  transform: scale(0.97);
 }
 
-.btn-navix-glass {
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  color: #FFFFFF;
-  font-weight: 500;
-  border-radius: 9999px;
-  display: inline-flex;
-  align-items: center;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+/* Warm subtle dot grid */
+.bg-light-dot-grid {
+  background-image: radial-gradient(rgba(180, 83, 9, 0.1) 1px, transparent 1px);
+  background-size: 24px 24px;
 }
 
-.btn-navix-glass:hover {
-  background: rgba(255, 255, 255, 0.14);
-  border-color: rgba(255, 255, 255, 0.35);
-}
-
-.btn-navix-glass:active {
-  transform: scale(0.98);
-}
-
-/* Micro-animations */
 @keyframes floatGentle {
   0%, 100% {
     transform: translateY(0px);
@@ -130,22 +212,48 @@ body {
   animation: floatGentleDelayed 6s ease-in-out infinite;
 }
 
-/* Highway Dash */
-@keyframes dashMove {
+@keyframes radarPing {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.8;
+  }
+  70% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+.animate-radar-ping {
+  animation: radarPing 2.5s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@keyframes routeFlow {
   from {
-    stroke-dashoffset: 40;
+    stroke-dashoffset: 48;
   }
   to {
     stroke-dashoffset: 0;
   }
 }
 
-.animate-dash-move {
-  stroke-dasharray: 10 14;
-  animation: dashMove 0.75s linear infinite;
+.animate-route-flow {
+  stroke-dasharray: 8 10;
+  animation: routeFlow 1.2s linear infinite;
 }
 
-/* Tabular numbers for live telemetry tickers & metrics */
 .tabular-nums {
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

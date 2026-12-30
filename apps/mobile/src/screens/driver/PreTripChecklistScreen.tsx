@@ -1,8 +1,20 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, SafeAreaView } from 'react-native';
+import {
+  View,
+  StyleSheet,
+  TouchableOpacity,
+  ScrollView,
+  Alert,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Text, TextInput } from '../../components/ChalkText';
+import * as Haptics from 'expo-haptics';
+import { Ionicons } from '@expo/vector-icons';
 import { Header } from '../../components/Header';
 import { BigButton } from '../../components/BigButton';
 import { safetyIncidentService } from '../../services/safety-incident.service';
+import { tripService } from '../../services/trip.service';
+import { colors, radii, spacing, typography } from '../../theme';
 
 interface PreTripChecklistScreenProps {
   onCompleted: () => void;
@@ -18,10 +30,12 @@ export const PreTripChecklistScreen: React.FC<PreTripChecklistScreenProps> = ({
   const [emergencyExitChecked, setEmergencyExitChecked] = useState(initial.emergencyExitChecked);
   const [firstAidKitChecked, setFirstAidKitChecked] = useState(initial.firstAidKitChecked);
   const [fireExtinguisherChecked, setFireExtinguisherChecked] = useState(initial.fireExtinguisherChecked);
+  const [odometer, setOdometer] = useState(initial.odometerKm || '42180');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleToggle = (key: 'brakes' | 'exit' | 'firstAid' | 'fire') => {
     setErrorMsg(null);
+    Haptics.selectionAsync().catch(() => {});
     if (key === 'brakes') {
       const next = !brakesChecked;
       setBrakesChecked(next);
@@ -42,199 +56,184 @@ export const PreTripChecklistScreen: React.FC<PreTripChecklistScreenProps> = ({
   };
 
   const handleCertify = () => {
-    const res = safetyIncidentService.submitChecklist('trip-active-001');
+    safetyIncidentService.setOdometer(odometer.trim());
+    const activeTripId = tripService.getCachedActiveTrip()?.id || 'trip-active-001';
+    const res = safetyIncidentService.submitChecklist(activeTripId);
     if (res.success) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       Alert.alert('Safety Certified', res.message, [{ text: 'OK', onPress: onCompleted }]);
     } else {
       setErrorMsg(res.message);
     }
   };
 
-  const allChecked = brakesChecked && emergencyExitChecked && firstAidKitChecked && fireExtinguisherChecked;
+  const allChecked =
+    brakesChecked && emergencyExitChecked && firstAidKitChecked && fireExtinguisherChecked;
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['bottom']}>
       <Header title="Pre-Trip Safety Inspection" role="DRIVER" />
 
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.card}>
-          <Text style={styles.title}>Mandatory Vehicle Safety Audit</Text>
+          <View style={styles.titleRow}>
+            <Text style={styles.title}>Mandatory Vehicle Safety Audit</Text>
+            <View style={styles.progressBadge}>
+              <Text style={styles.progressText}>
+                {[brakesChecked, emergencyExitChecked, firstAidKitChecked, fireExtinguisherChecked].filter(Boolean).length}/4 Verified
+              </Text>
+            </View>
+          </View>
           <Text style={styles.subtitle}>
-            In compliance with CMVR Rule 125H and Telangana/Andhra Pradesh School Bus Safety Norms.
+            Verify all 4 safety checkpoints before beginning student pickup.
           </Text>
+
+          <Text style={styles.odoLabel}>Opening Odometer (km)</Text>
+          <TextInput
+            style={styles.odoInput}
+            value={odometer}
+            onChangeText={setOdometer}
+            keyboardType="numeric"
+            placeholder="42180"
+            placeholderTextColor={colors.textMuted}
+          />
 
           {errorMsg && (
             <View style={styles.errorBox}>
-              <Text style={styles.errorText}>⚠️ {errorMsg}</Text>
+              <Text style={styles.errorText}>{errorMsg}</Text>
             </View>
           )}
 
-          {/* Checklist Item 1: Brakes & Steering */}
-          <TouchableOpacity
-            style={[styles.checkItem, brakesChecked && styles.checkItemActive]}
-            onPress={() => handleToggle('brakes')}
-            activeOpacity={0.8}
-          >
-            <View style={[styles.checkbox, brakesChecked && styles.checkboxActive]}>
-              <Text style={styles.checkIcon}>{brakesChecked ? '✓' : ''}</Text>
-            </View>
-            <View style={styles.itemTextCol}>
-              <Text style={styles.itemTitle}>1. Brakes, Tyres & Steering System</Text>
-              <Text style={styles.itemDesc}>Pneumatic/hydraulic pressure verified, tread depth OK, no steering play</Text>
-            </View>
-          </TouchableOpacity>
-
-          {/* Checklist Item 2: Emergency Exit */}
-          <TouchableOpacity
-            style={[styles.checkItem, emergencyExitChecked && styles.checkItemActive]}
-            onPress={() => handleToggle('exit')}
-            activeOpacity={0.8}
-          >
-            <View style={[styles.checkbox, emergencyExitChecked && styles.checkboxActive]}>
-              <Text style={styles.checkIcon}>{emergencyExitChecked ? '✓' : ''}</Text>
-            </View>
-            <View style={styles.itemTextCol}>
-              <Text style={styles.itemTitle}>2. Emergency Exit Door & Windows</Text>
-              <Text style={styles.itemDesc}>Rear emergency door latches properly, window grills secure, no obstruction</Text>
-            </View>
-          </TouchableOpacity>
-
-          {/* Checklist Item 3: First Aid Kit */}
-          <TouchableOpacity
-            style={[styles.checkItem, firstAidKitChecked && styles.checkItemActive]}
-            onPress={() => handleToggle('firstAid')}
-            activeOpacity={0.8}
-          >
-            <View style={[styles.checkbox, firstAidKitChecked && styles.checkboxActive]}>
-              <Text style={styles.checkIcon}>{firstAidKitChecked ? '✓' : ''}</Text>
-            </View>
-            <View style={styles.itemTextCol}>
-              <Text style={styles.itemTitle}>3. First Aid Medical Kit</Text>
-              <Text style={styles.itemDesc}>Antiseptic lotion, sterile bandages, burn cream, cotton unexpired & stocked</Text>
-            </View>
-          </TouchableOpacity>
-
-          {/* Checklist Item 4: Fire Extinguisher */}
-          <TouchableOpacity
-            style={[styles.checkItem, fireExtinguisherChecked && styles.checkItemActive]}
-            onPress={() => handleToggle('fire')}
-            activeOpacity={0.8}
-          >
-            <View style={[styles.checkbox, fireExtinguisherChecked && styles.checkboxActive]}>
-              <Text style={styles.checkIcon}>{fireExtinguisherChecked ? '✓' : ''}</Text>
-            </View>
-            <View style={styles.itemTextCol}>
-              <Text style={styles.itemTitle}>4. Fire Extinguisher (ABC Type)</Text>
-              <Text style={styles.itemDesc}>Pressure gauge in GREEN zone, safety pin intact, mounted near driver seat</Text>
-            </View>
-          </TouchableOpacity>
+          {[
+            {
+              key: 'brakes' as const,
+              checked: brakesChecked,
+              title: '1. Brakes, Tyres & Steering',
+              desc: 'Air/hydraulic pressure verified, tread depth OK, steering firm',
+            },
+            {
+              key: 'exit' as const,
+              checked: emergencyExitChecked,
+              title: '2. Emergency Exit Door & Windows',
+              desc: 'Rear emergency exit unlocked & clear, window bars secure',
+            },
+            {
+              key: 'firstAid' as const,
+              checked: firstAidKitChecked,
+              title: '3. First Aid Medical Kit',
+              desc: 'Antiseptic, sterile bandages, and emergency kit stocked',
+            },
+            {
+              key: 'fire' as const,
+              checked: fireExtinguisherChecked,
+              title: '4. Fire Extinguisher (ABC Type)',
+              desc: 'Pressure gauge in GREEN zone, safety pin intact near cabin',
+            },
+          ].map((item) => (
+            <TouchableOpacity
+              key={item.key}
+              style={[styles.checkItem, item.checked && styles.checkItemActive]}
+              onPress={() => handleToggle(item.key)}
+              activeOpacity={0.85}
+            >
+              <View style={[styles.checkbox, item.checked && styles.checkboxActive]}>
+                {item.checked && <Ionicons name="checkmark" size={18} color={colors.textOnSolid} />}
+              </View>
+              <View style={styles.itemTextCol}>
+                <Text style={styles.itemTitle}>{item.title}</Text>
+                <Text style={styles.itemDesc}>{item.desc}</Text>
+              </View>
+            </TouchableOpacity>
+          ))}
         </View>
 
-        <View style={styles.actions}>
-          <BigButton
-            title={allChecked ? "Certify & Proceed to Shift" : "Check All Items to Certify"}
-            variant={allChecked ? "success" : "primary"}
-            disabled={!allChecked}
-            onPress={handleCertify}
-          />
+        <BigButton
+          title={allChecked ? 'Certify & Proceed to Shift' : 'Verify All 4 Items to Certify'}
+          icon="shield-checkmark"
+          variant={allChecked ? 'success' : 'primary'}
+          disabled={!allChecked}
+          onPress={handleCertify}
+        />
 
-          <BigButton
-            title="Cancel & Return"
-            variant="secondary"
-            onPress={onCancel}
-          />
-        </View>
+        <BigButton
+          title="Cancel & Return"
+          icon="arrow-back-outline"
+          variant="secondary"
+          compact
+          onPress={onCancel}
+        />
       </ScrollView>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#090d16',
-  },
-  scroll: {
-    padding: 16,
-  },
+  container: { flex: 1, backgroundColor: colors.background },
+  scroll: { padding: spacing.lg, paddingBottom: spacing.huge },
   card: {
-    backgroundColor: '#0f172a',
-    borderRadius: 16,
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
     padding: 18,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: colors.border,
     marginBottom: 16,
   },
-  title: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#ffffff',
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  title: { flex: 1, fontSize: 18, fontWeight: typography.fontWeight.heavy, color: colors.textPrimary },
+  progressBadge: {
+    backgroundColor: colors.primarySoft,
+    borderWidth: 1,
+    borderColor: 'rgba(217, 119, 6, 0.25)',
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 4,
+    borderRadius: radii.full,
   },
-  subtitle: {
-    fontSize: 12,
-    color: '#94a3b8',
-    marginTop: 4,
-    marginBottom: 16,
+  progressText: {
+    fontSize: 11,
+    fontWeight: typography.fontWeight.black,
+    color: colors.primaryContainerInk,
+    fontVariant: ['tabular-nums'],
   },
-  errorBox: {
-    backgroundColor: '#7f1d1d',
-    padding: 10,
-    borderRadius: 8,
-    marginBottom: 12,
+  subtitle: { fontSize: 12, color: colors.textSecondary, marginTop: 4, marginBottom: 14 },
+  odoLabel: { fontSize: 11, fontWeight: typography.fontWeight.bold, color: colors.textSecondary, marginBottom: 4 },
+  odoInput: {
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    color: colors.textPrimary,
+    paddingHorizontal: 14,
+    height: 46,
+    fontFamily: typography.fontFamily.mono,
+    fontSize: 16,
+    fontWeight: typography.fontWeight.bold,
+    marginBottom: 14,
   },
-  errorText: {
-    color: '#fca5a5',
-    fontSize: 12,
-    fontWeight: '600',
-  },
+  errorBox: { backgroundColor: colors.dangerBackground, padding: 10, borderRadius: 8, marginBottom: 12 },
+  errorText: { color: colors.dangerLight, fontSize: 12, fontWeight: typography.fontWeight.semibold },
   checkItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1e293b',
-    borderRadius: 12,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: radii.md,
     padding: 14,
-    marginBottom: 12,
+    marginBottom: 10,
     borderWidth: 1.5,
-    borderColor: '#334155',
+    borderColor: colors.border,
   },
-  checkItemActive: {
-    borderColor: '#10b981',
-    backgroundColor: '#064e3b20',
-  },
+  checkItemActive: { borderColor: colors.success, backgroundColor: colors.successBackground },
   checkbox: {
     width: 28,
     height: 28,
     borderRadius: 8,
     borderWidth: 2,
-    borderColor: '#64748b',
+    borderColor: colors.textMuted,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 14,
   },
-  checkboxActive: {
-    backgroundColor: '#10b981',
-    borderColor: '#10b981',
-  },
-  checkIcon: {
-    color: '#ffffff',
-    fontSize: 16,
-    fontWeight: '900',
-  },
-  itemTextCol: {
-    flex: 1,
-  },
-  itemTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#ffffff',
-  },
-  itemDesc: {
-    fontSize: 11,
-    color: '#94a3b8',
-    marginTop: 2,
-    lineHeight: 16,
-  },
-  actions: {
-    marginTop: 8,
-  },
+  checkboxActive: { backgroundColor: colors.success, borderColor: colors.success },
+  itemTextCol: { flex: 1 },
+  itemTitle: { fontSize: 14, fontWeight: typography.fontWeight.heavy, color: colors.textPrimary },
+  itemDesc: { fontSize: 11, color: colors.textSecondary, marginTop: 2, lineHeight: 16 },
 });

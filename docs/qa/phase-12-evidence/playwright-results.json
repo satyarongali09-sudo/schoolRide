@@ -1,0 +1,50 @@
+{
+  "api_checks": {
+    "unauth_admin_reg_get": {
+      "status": 401,
+      "location": ""
+    },
+    "unauth_admin_reg_patch": {
+      "status": 401,
+      "location": ""
+    },
+    "unauth_import_post": {
+      "status": 401,
+      "location": ""
+    },
+    "unauth_dispatch_post": {
+      "status": 401,
+      "location": ""
+    },
+    "unauth_reg_token_post": {
+      "status": 401,
+      "location": ""
+    },
+    "unauth_prefs_get": {
+      "status": 401,
+      "location": ""
+    },
+    "invalid_bearer_admin_reg": {
+      "status": 401,
+      "location": ""
+    },
+    "demo_cookie_admin_reg": {
+      "status": 401,
+      "location": ""
+    },
+    "demo_cookie_import": {
+      "status": 401,
+      "location": ""
+    },
+    "demo_cookie_dispatch": {
+      "status": 401,
+      "location": ""
+    },
+    "unauth_dashboard_redirect": {
+      "status": 307,
+      "location": "http://localhost:3199/institution/login"
+    }
+  },
+  "super_admin_gate_text": true,
+  "unauth_dashboard_url": "http://localhost:3199/institution/login"
+}

@@ -1,0 +1,12 @@
+﻿=== PHASE 13 ANDROID LOGCAT SUMMARY ===
+Generated: 2026-12-27T14:21:21.3972128Z
+Package: in.schoolride.app
+FATAL_EXCEPTION_COUNT=0
+ANR_COUNT=0
+REACT_NATIVE_JS_ERROR_LINES=0
+
+--- CRASH BUFFER (last 30 lines) ---
+
+
+--- ERROR BUFFER (AndroidRuntime:E / ReactNativeJS:E / ActivityManager:E, last 40 lines) ---
+

@@ -1,9 +1,15 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  poweredByHeader: false,
   transpilePackages: ['@schoolride/types', '@schoolride/validators'],
   async redirects() {
     return [
+      {
+        source: '/data-center',
+        destination: '/institution/data-center',
+        permanent: false,
+      },
       {
         source: '/students',
         destination: '/institution/students',
