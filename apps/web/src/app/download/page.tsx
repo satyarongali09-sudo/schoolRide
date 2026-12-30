@@ -76,12 +76,11 @@ export default function DownloadAppPage() {
   };
 
   const handleApkDownload = (edition: 'driver' | 'parent') => {
-    const targetUrl = customApkUrl
-      ? customApkUrl
-      : `/api/v1/android/download?edition=${edition}`;
+    const targetUrl = customApkUrl || '/downloads/SchoolRide-Android-QA.apk';
 
     const link = document.createElement('a');
     link.href = targetUrl;
+    link.download = 'SchoolRide-Android-QA.apk';
     link.rel = 'noopener noreferrer';
     if (customApkUrl) {
       link.target = '_blank';
@@ -91,9 +90,7 @@ export default function DownloadAppPage() {
     document.body.removeChild(link);
 
     setDownloadNotice(
-      customApkUrl
-        ? `Downloading ${edition === 'driver' ? 'Driver & Attendant' : 'Parent Companion'} APK (${BRAND.apkVersion}). Follow the 3-step Android guide below after download.`
-        : `Started ${edition === 'driver' ? 'Driver & Attendant' : 'Parent Companion'} Android download (${BRAND.apkVersion}). On local builds this streams SchoolRide-Android-QA.apk directly; on cloud deployments without NEXT_PUBLIC_APK_DOWNLOAD_URL it downloads SchoolRide-Android-Setup-Guide.md.`
+      `Downloading ${edition === 'driver' ? 'Driver & Attendant' : 'Parent Companion'} APK (SchoolRide-Android-QA.apk, ${BRAND.apkVersion}). Once finished, tap the downloaded .apk file on your Android device to install.`
     );
   };
 

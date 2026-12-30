@@ -1,23 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import fs from 'node:fs';
-import path from 'node:path';
 import { BRAND } from '@/lib/brand.config';
 
 export const dynamic = 'force-dynamic';
 
 const APK_FILENAME = 'SchoolRide-Android-QA.apk';
 const APK_SHA256 = '25DB410BDCFE9C123EA5283EF603D9AD4FE07740E4A28B656212011F747446C6';
-
-function resolveLocalApkPath(): string | null {
-  const candidates = [
-    path.resolve(process.cwd(), 'release/qa-candidate', APK_FILENAME),
-    path.resolve(process.cwd(), '../../release/qa-candidate', APK_FILENAME),
-  ];
-  for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) return candidate;
-  }
-  return null;
-}
 
 function buildSetupGuideMarkdown(edition: string): string {
   const roleLabel = edition === 'parent' ? 'Parent & Guardian Companion' : 'Driver & Attendant Console';
@@ -72,41 +59,5 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(configuredUrl, 302);
   }
 
-  const localApk = resolveLocalApkPath();
-  if (localApk) {
-    const stat = fs.statSync(localApk);
-    const stream = fs.createReadStream(localApk);
-    const webStream = new ReadableStream({
-      start(controller) {
-        stream.on('data', (chunk) => controller.enqueue(chunk));
-        stream.on('end', () => controller.close());
-        stream.on('error', (err) => controller.error(err));
-      },
-      cancel() {
-        stream.destroy();
-      },
-    });
-
-    return new NextResponse(webStream, {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/vnd.android.package-archive',
-        'Content-Disposition': `attachment; filename="${APK_FILENAME}"`,
-        'Content-Length': String(stat.size),
-        'Cache-Control': 'no-store',
-      },
-    });
-  }
-
-  // Fallback when deployed to Vercel without NEXT_PUBLIC_APK_DOWNLOAD_URL configured:
-  // Always deliver the actionable Android Setup Guide file rather than failing silently.
-  const guide = buildSetupGuideMarkdown(edition);
-  return new NextResponse(guide, {
-    status: 200,
-    headers: {
-      'Content-Type': 'text/markdown; charset=utf-8',
-      'Content-Disposition': 'attachment; filename="SchoolRide-Android-Setup-Guide.md"',
-      'Cache-Control': 'no-store',
-    },
-  });
+  return NextResponse.redirect(new URL(`/downloads/${APK_FILENAME}`, request.url), 302);
 }
