@@ -76,16 +76,24 @@ export default function DownloadAppPage() {
   };
 
   const handleApkDownload = (edition: 'driver' | 'parent') => {
+    const targetUrl = customApkUrl
+      ? customApkUrl
+      : `/api/v1/android/download?edition=${edition}`;
+
+    const link = document.createElement('a');
+    link.href = targetUrl;
+    link.rel = 'noopener noreferrer';
     if (customApkUrl) {
-      window.open(customApkUrl, '_blank', 'noopener,noreferrer');
-      setDownloadNotice(
-        `Opened ${edition === 'driver' ? 'Driver & Attendant' : 'Parent Companion'} APK package (${BRAND.apkVersion}). Follow the 3-step Android guide below after download.`
-      );
-      return;
+      link.target = '_blank';
     }
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
 
     setDownloadNotice(
-      'Direct APK binary URL is not yet linked for this deployment. Configure NEXT_PUBLIC_APK_DOWNLOAD_URL in Vercel Environment Variables (or set your EAS/GitHub Release APK link in Campus Settings -> Release & Installation Links) to enable 1-click APK downloads.'
+      customApkUrl
+        ? `Downloading ${edition === 'driver' ? 'Driver & Attendant' : 'Parent Companion'} APK (${BRAND.apkVersion}). Follow the 3-step Android guide below after download.`
+        : `Started ${edition === 'driver' ? 'Driver & Attendant' : 'Parent Companion'} Android download (${BRAND.apkVersion}). On local builds this streams SchoolRide-Android-QA.apk directly; on cloud deployments without NEXT_PUBLIC_APK_DOWNLOAD_URL it downloads SchoolRide-Android-Setup-Guide.md.`
     );
   };
 
@@ -254,11 +262,16 @@ export default function DownloadAppPage() {
               >
                 <Download className="w-4 h-4 text-slate-950" />
                 <span>
-                  {customApkUrl
-                    ? `Download Driver APK (${BRAND.apkVersion})`
-                    : `Configure / Download Driver APK (${BRAND.apkVersion})`}
+                  {`Download Driver APK (${BRAND.apkVersion})`}
                 </span>
               </button>
+              <a
+                href="/api/v1/android/download?edition=driver&format=setup"
+                download="SchoolRide-Android-Setup-Guide.md"
+                className="block text-center text-[11px] font-bold text-amber-700 hover:underline pt-1"
+              >
+                Download Android Setup Guide (.md)
+              </a>
               <p className="text-[10px] text-center text-slate-500 font-medium">
                 For school-managed dashboard tablets and staff Android devices.
               </p>
@@ -326,11 +339,16 @@ export default function DownloadAppPage() {
               >
                 <Download className="w-4 h-4 text-white" />
                 <span>
-                  {customApkUrl
-                    ? `Download Parent App APK (${BRAND.apkVersion})`
-                    : `Configure / Download Parent APK (${BRAND.apkVersion})`}
+                  {`Download Parent App APK (${BRAND.apkVersion})`}
                 </span>
               </button>
+              <a
+                href="/api/v1/android/download?edition=parent&format=setup"
+                download="SchoolRide-Android-Setup-Guide.md"
+                className="block text-center text-[11px] font-bold text-emerald-700 hover:underline pt-1"
+              >
+                Download Android Setup Guide (.md)
+              </a>
               <p className="text-[10px] text-center text-slate-500 font-medium">
                 Link your EAS build or GitHub Releases APK URL via settings or Vercel env.
               </p>
