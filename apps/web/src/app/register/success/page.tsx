@@ -87,8 +87,9 @@ function SuccessContent() {
       </div>
 
       <div className="pt-2 text-center text-xs text-slate-500">
-        <Link href="/" className="hover:text-slate-900 font-semibold transition">
-          ← Return to SchoolRide Homepage
+        <Link href="/" className="inline-flex items-center gap-1 hover:text-slate-900 font-semibold transition">
+          <ArrowRight className="w-3.5 h-3.5 rotate-180" />
+          <span>Return to SchoolRide Homepage</span>
         </Link>
       </div>
     </div>

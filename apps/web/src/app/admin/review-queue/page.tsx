@@ -19,7 +19,9 @@ import {
   Bus,
   Users,
   AlertTriangle,
-  ArrowLeft
+  ArrowLeft,
+  ArrowRight,
+  X
 } from 'lucide-react';
 import { BRAND } from '@/lib/brand.config';
 
@@ -166,9 +168,10 @@ export default function AdminReviewQueuePage() {
             </button>
             <Link
               href="/login"
-              className="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-xs font-bold hover:bg-amber-400 transition"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-xs font-bold hover:bg-amber-400 transition"
             >
-              Portal Login →
+              <span>Portal Login</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
         </div>
@@ -193,8 +196,8 @@ export default function AdminReviewQueuePage() {
               )}
               <span>{toastMsg.text}</span>
             </div>
-            <button onClick={() => setToastMsg(null)} className="text-slate-400 hover:text-white">
-              ✕
+            <button onClick={() => setToastMsg(null)} aria-label="Dismiss alert" className="text-slate-400 hover:text-white p-1">
+              <X className="w-4 h-4" />
             </button>
           </div>
         )}
@@ -295,9 +298,10 @@ export default function AdminReviewQueuePage() {
             <div className="pt-2">
               <Link
                 href="/institution/login"
-                className="inline-flex items-center px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition"
               >
-                Go to Portal Sign-In →
+                <span>Go to Portal Sign-In</span>
+                <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
           </div>

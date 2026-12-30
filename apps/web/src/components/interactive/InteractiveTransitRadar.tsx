@@ -101,7 +101,7 @@ export function InteractiveTransitRadar() {
     if (boardedCount < totalRoster) {
       setBoardedCount((c) => c + 1);
     }
-    setRecentToast(`✓ RFID Tap Verified: ${chosen} boarded ${activeBus} • Parent SMS dispatched`);
+    setRecentToast(`RFID Tap Verified: ${chosen} boarded ${activeBus} • Parent SMS dispatched`);
     setTimeout(() => setRecentToast(null), 3800);
   };
 
@@ -402,8 +402,9 @@ export function InteractiveTransitRadar() {
                   <div className="font-bold text-slate-900">Rajesh Kumar</div>
                   <div className="text-slate-500 text-[11px]">Primary Pilot • Lic #DL-1420</div>
                 </div>
-                <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                  Pre-trip Checked ✓
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                  <CheckCircle2 className="w-3 h-3" />
+                  <span>Pre-trip Checked</span>
                 </span>
               </div>
               <div className="mt-2 pt-2 border-t border-amber-200/50 flex items-center justify-between text-xs">

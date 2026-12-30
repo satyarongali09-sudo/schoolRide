@@ -57,32 +57,21 @@ export function SchoolRideLogo({
       style={{
         width: iconDimensions,
         height: iconDimensions,
-        backgroundColor: 'var(--sr-primary)',
-        borderColor: 'var(--sr-primary-dark)',
+        backgroundColor: 'var(--sr-surface)',
+        borderColor: 'var(--sr-border)',
       }}
       className={`shrink-0 rounded-xl border flex items-center justify-center shadow-xs overflow-hidden ${
         animated ? 'group-hover:scale-105 transition-transform duration-200' : ''
       }`}
     >
-      <svg
-        width={Math.round(iconDimensions * 0.64)}
-        height={Math.round(iconDimensions * 0.64)}
-        viewBox="0 0 24 24"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        aria-hidden="true"
-      >
-        <path
-          d="M4 6C4 4.89543 4.89543 4 6 4H18C19.1046 4 20 4.89543 20 6V16C20 17.1046 19.1046 18 18 18H6C4.89543 18 4 17.1046 4 16V6Z"
-          stroke="var(--sr-text-inverse)"
-          strokeWidth="2"
-        />
-        <path d="M4 11H20" stroke="var(--sr-text-inverse)" strokeWidth="2" />
-        <path d="M12 4V11" stroke="var(--sr-text-inverse)" strokeWidth="1.75" />
-        <circle cx="7.5" cy="14.5" r="1.25" fill="var(--sr-text-inverse)" />
-        <circle cx="16.5" cy="14.5" r="1.25" fill="var(--sr-text-inverse)" />
-        <path d="M6.5 18V20.5M17.5 18V20.5" stroke="var(--sr-text-inverse)" strokeWidth="2" strokeLinecap="round" />
-      </svg>
+      <Image
+        src="/brand/schoolride-icon.png"
+        alt="SchoolRide"
+        width={iconDimensions}
+        height={iconDimensions}
+        className="w-full h-full object-cover"
+        priority
+      />
     </div>
   );
 

@@ -213,19 +213,19 @@ export function InteractiveJourneyStoryboard() {
                   <div className="mt-4 space-y-2 text-xs">
                     <div className="p-2 rounded-lg bg-white border border-slate-200 flex items-center justify-between">
                       <span className="text-slate-700 font-medium">1. Air Brakes Check</span>
-                      <span className="text-emerald-600 font-bold">PASS ✓</span>
+                      <span className="inline-flex items-center gap-1 text-emerald-600 font-bold">PASS <Check className="w-3.5 h-3.5" /></span>
                     </div>
                     <div className="p-2 rounded-lg bg-white border border-slate-200 flex items-center justify-between">
                       <span className="text-slate-700 font-medium">2. First-Aid Kit Verified</span>
-                      <span className="text-emerald-600 font-bold">PASS ✓</span>
+                      <span className="inline-flex items-center gap-1 text-emerald-600 font-bold">PASS <Check className="w-3.5 h-3.5" /></span>
                     </div>
                     <div className="p-2 rounded-lg bg-white border border-slate-200 flex items-center justify-between">
                       <span className="text-slate-700 font-medium">3. Speed Governor Cap (40 km/h)</span>
-                      <span className="text-emerald-600 font-bold">PASS ✓</span>
+                      <span className="inline-flex items-center gap-1 text-emerald-600 font-bold">PASS <Check className="w-3.5 h-3.5" /></span>
                     </div>
                     <div className="p-2 rounded-lg bg-white border border-slate-200 flex items-center justify-between">
                       <span className="text-slate-700 font-medium">4. Emergency Door Seal</span>
-                      <span className="text-emerald-600 font-bold">PASS ✓</span>
+                      <span className="inline-flex items-center gap-1 text-emerald-600 font-bold">PASS <Check className="w-3.5 h-3.5" /></span>
                     </div>
                   </div>
                 )}
@@ -280,8 +280,9 @@ export function InteractiveJourneyStoryboard() {
                     <div className="text-[10px] text-slate-500">
                       Single-use. Expires in 4 mins 32 sec.
                     </div>
-                    <div className="text-[10px] text-emerald-600 font-bold">
-                      ✓ Linked to Mother: Sunita V.
+                    <div className="inline-flex items-center justify-center gap-1 text-[10px] text-emerald-600 font-bold">
+                      <Check className="w-3 h-3" />
+                      <span>Linked to Mother: Sunita V.</span>
                     </div>
                   </div>
                 )}
